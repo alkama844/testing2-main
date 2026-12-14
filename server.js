@@ -14,6 +14,19 @@ app.set('trust proxy', 1);
 
 const PORT = process.env.PORT || 3000;
 const Account = require('./models/Account');
+const {
+  extractEmailPart,
+  extractAttachments,
+  extractHeaderMetadata,
+  getRawEmail,
+  sanitizeHtml,
+  extractOtpCodes,
+  extractEmailIntelligence,
+  evaluateSendQuota,
+  htmlToPlainText,
+  buildRawMimeMessage,
+  extractUniqueContacts
+} = require('./lib/emailUtils');
 
 // Logging system
 const logger = {
@@ -52,7 +65,11 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://accounts.google.com https://www.googleapis.com");
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; frame-src 'self' data: blob:; connect-src 'self' https://accounts.google.com https://www.googleapis.com"
+  );
   next();
 });
 
@@ -62,8 +79,8 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '25mb' }));
+app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
 // Session configuration with environment-based secrets
 const sessionKeys = process.env.SESSION_KEYS
@@ -90,27 +107,29 @@ const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI;
 
 if (!mongoUri) {
   console.error('❌ FATAL: MONGO_URI or MONGODB_URI environment variable not set');
-  process.exit(1);
+  if (require.main === module) {
+    process.exit(1);
+  }
+} else {
+  mongoose.connect(mongoUri, {
+    serverSelectionTimeoutMS: 5000,
+    socketTimeoutMS: 45000,
+  })
+  .then(() => {
+    console.log('✅ Connected to MongoDB Atlas');
+    console.log('📊 Database ready for operations');
+  })
+  .catch(err => {
+    console.error('❌ MongoDB connection error:', err.message);
+    console.error('💡 Please check:');
+    console.error('   1. MongoDB Atlas IP whitelist (add 0.0.0.0/0 for all IPs)');
+    console.error('   2. Database credentials are correct');
+    console.error('   3. Network connectivity');
+
+    // Don't exit the process, let it continue with limited functionality
+    console.log('⚠️  Server will continue without database functionality');
+  });
 }
-
-mongoose.connect(mongoUri, {
-  serverSelectionTimeoutMS: 5000,
-  socketTimeoutMS: 45000,
-})
-.then(() => {
-  console.log('✅ Connected to MongoDB Atlas');
-  console.log('📊 Database ready for operations');
-})
-.catch(err => {
-  console.error('❌ MongoDB connection error:', err.message);
-  console.error('💡 Please check:');
-  console.error('   1. MongoDB Atlas IP whitelist (add 0.0.0.0/0 for all IPs)');
-  console.error('   2. Database credentials are correct');
-  console.error('   3. Network connectivity');
-
-  // Don't exit the process, let it continue with limited functionality
-  console.log('⚠️  Server will continue without database functionality');
-});
 
 // Handle MongoDB connection events
 mongoose.connection.on('connected', () => {
@@ -125,28 +144,266 @@ mongoose.connection.on('disconnected', () => {
   console.log('🔌 Mongoose disconnected from MongoDB');
 });
 
-// Graceful shutdown
-process.on('SIGINT', async () => {
-  try {
-    await mongoose.connection.close();
-    console.log('🛑 MongoDB connection closed through app termination');
-    process.exit(0);
-  } catch (err) {
-    console.error('❌ Error during graceful shutdown:', err);
-    process.exit(1);
-  }
-});
-
 // Google OAuth2 Configuration
-const oauth2Client = new google.auth.OAuth2(
-  process.env.GOOGLE_CLIENT_ID,
-  process.env.GOOGLE_CLIENT_SECRET,
-  process.env.OAUTH_CALLBACK_URL || 'https://mailpro-nafij.onrender.com/auth/google/callback'
-);
+function getOAuthCallbackUrl() {
+  if (process.env.OAUTH_CALLBACK_URL) {
+    return process.env.OAUTH_CALLBACK_URL;
+  }
+  if (process.env.RENDER_EXTERNAL_URL) {
+    return `${process.env.RENDER_EXTERNAL_URL.replace(/\/$/, '')}/auth/google/callback`;
+  }
+  return 'https://mailpro-nafij.onrender.com/auth/google/callback';
+}
+
+function createOAuthClient() {
+  return new google.auth.OAuth2(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    getOAuthCallbackUrl()
+  );
+}
+
+function createGmailClient(account) {
+  const accountOAuth = createOAuthClient();
+  accountOAuth.setCredentials({ refresh_token: account.refreshToken });
+  return google.gmail({ version: 'v1', auth: accountOAuth });
+}
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_ATTACHMENT_MB = parseFloat(process.env.MAX_ATTACHMENT_MB || '4');
+const MAX_ATTACHMENT_BYTES = Math.round(MAX_ATTACHMENT_MB * 1024 * 1024);
+
+function parseRecipientList(recipients) {
+  if (Array.isArray(recipients)) {
+    return recipients.map((r) => String(r).trim()).filter((r) => EMAIL_REGEX.test(r));
+  }
+  if (typeof recipients === 'string') {
+    return recipients.split(',').map((r) => r.trim()).filter((r) => r && EMAIL_REGEX.test(r));
+  }
+  return [];
+}
+
+function formatMessageDetail(data) {
+  const headers = data.payload?.headers || [];
+  const headerMetadata = extractHeaderMetadata(headers);
+  const plainText = extractEmailPart(data.payload, 'text/plain');
+  const htmlContent = extractEmailPart(data.payload, 'text/html');
+  const rawEmail = getRawEmail(data);
+  const attachments = extractAttachments(data.payload);
+  const sanitizedHtml = htmlContent ? sanitizeHtml(htmlContent) : null;
+  const intelligence = extractEmailIntelligence(headerMetadata, plainText || '', sanitizedHtml || '');
+
+  let contentType = 'text';
+  let primaryContent = plainText || '';
+  if (sanitizedHtml && !plainText) {
+    contentType = 'html';
+    primaryContent = sanitizedHtml;
+  } else if (sanitizedHtml && plainText) {
+    contentType = 'multipart';
+    primaryContent = plainText;
+  }
+
+  return {
+    id: data.id,
+    threadId: data.threadId || null,
+    labelIds: data.labelIds || [],
+    isUnread: (data.labelIds || []).includes('UNREAD'),
+    isStarred: (data.labelIds || []).includes('STARRED'),
+    subject: headerMetadata.subject,
+    from: headerMetadata.from,
+    to: headerMetadata.to,
+    cc: headerMetadata.cc,
+    replyTo: headerMetadata.replyTo,
+    date: headerMetadata.date,
+    messageIdHeader: headerMetadata.messageId,
+    referencesHeader: headerMetadata.references,
+    contentType,
+    views: {
+      raw: rawEmail || plainText || htmlContent || '',
+      html: sanitizedHtml,
+      text: plainText || null
+    },
+    body: primaryContent,
+    snippet: data.snippet || '',
+    attachments,
+    headers: headerMetadata,
+    intelligence
+  };
+}
+
+async function sendEmailForAccount(account, opts, actorEmail) {
+  const {
+    to,
+    cc = [],
+    bcc = [],
+    replyTo = '',
+    priority = 'normal',
+    subject,
+    body,
+    textFallback = '',
+    isHtml = false,
+    inReplyTo = '',
+    references = '',
+    threadId = null,
+    attachments = []
+  } = opts;
+
+  const quotaEval = evaluateSendQuota(account.quotaConfig || {});
+  if (!quotaEval.allowed) {
+    account.quotaConfig = quotaEval.updatedConfig;
+    await account.save();
+    const err = new Error(quotaEval.reason);
+    err.statusCode = 429;
+    err.limitType = quotaEval.limitType;
+    throw err;
+  }
+
+  const totalAttachBytes = (attachments || []).reduce((sum, a) => {
+    const clean = String(a?.contentBase64 || '').replace(/^data:[^;]+;base64,/, '');
+    return sum + Math.floor(clean.length * 0.75);
+  }, 0);
+  if (totalAttachBytes > MAX_ATTACHMENT_BYTES) {
+    const err = new Error(`Total attachment size exceeds ${MAX_ATTACHMENT_MB}MB limit`);
+    err.statusCode = 413;
+    throw err;
+  }
+
+  const gmail = createGmailClient(account);
+  const encodedMessage = buildRawMimeMessage({
+    from: account.email,
+    to,
+    cc,
+    bcc,
+    replyTo,
+    priority,
+    subject,
+    body,
+    textFallback,
+    isHtml: Boolean(isHtml),
+    inReplyTo,
+    references,
+    attachments
+  });
+
+  const requestBody = { raw: encodedMessage };
+  if (threadId) requestBody.threadId = threadId;
+
+  const sendRes = await gmail.users.messages.send({
+    userId: 'me',
+    requestBody
+  });
+
+  account.quotaConfig = {
+    ...quotaEval.updatedConfig,
+    currentDayCount: (quotaEval.updatedConfig.currentDayCount || 0) + 1,
+    currentMonthCount: (quotaEval.updatedConfig.currentMonthCount || 0) + 1
+  };
+  account.lastSentEmail = new Date();
+
+  const totalRecipients = to.length + cc.length + bcc.length;
+  account.sendingActivity.push({
+    timestamp: new Date(),
+    recipientEmail: to.join(', '),
+    ccEmail: cc.length ? cc.join(', ') : null,
+    bccEmail: bcc.length ? bcc.join(', ') : null,
+    recipientName: to[0].split('@')[0],
+    subject,
+    totalRecipients,
+    isHtml: Boolean(isHtml),
+    status: 'success'
+  });
+  if (account.sendingActivity.length > 50) {
+    account.sendingActivity = account.sendingActivity.slice(-50);
+  }
+  if (!account.adminAuditLog) account.adminAuditLog = [];
+  account.adminAuditLog.push({
+    timestamp: new Date(),
+    action: 'email_sent',
+    admin: actorEmail || account.email,
+    details: `Email sent to ${totalRecipients} recipient(s)${attachments.length ? ` with ${attachments.length} attachment(s)` : ''}`,
+    previousValue: null,
+    newValue: {
+      to,
+      cc,
+      bcc,
+      subject,
+      messageId: sendRes.data.id,
+      isHtml: Boolean(isHtml),
+      attachmentCount: attachments.length
+    },
+    status: 'success'
+  });
+
+  await account.save();
+  return { sendRes, totalRecipients };
+}
+
+async function processAccountMailQueue(account) {
+  const now = new Date();
+  let modified = false;
+
+  // 1. Unsnooze due emails
+  const dueSnoozed = (account.snoozedEmails || []).filter(
+    (s) => s.status === 'snoozed' && new Date(s.wakeAt) <= now
+  );
+  if (dueSnoozed.length > 0) {
+    const gmail = createGmailClient(account);
+    for (const item of dueSnoozed) {
+      try {
+        await gmail.users.messages.modify({
+          userId: 'me',
+          id: item.messageId,
+          requestBody: { addLabelIds: ['INBOX', 'UNREAD'], removeLabelIds: [] }
+        });
+        item.status = 'woken';
+        modified = true;
+      } catch (err) {
+        logger.warn('Failed to unsnooze message', { email: account.email, messageId: item.messageId, error: err.message });
+      }
+    }
+  }
+
+  // 2. Dispatch due scheduled emails
+  const dueScheduled = (account.scheduledEmails || []).filter(
+    (s) => s.status === 'pending' && new Date(s.sendAt) <= now
+  );
+  for (const job of dueScheduled) {
+    try {
+      await sendEmailForAccount(account, {
+        to: job.to,
+        cc: job.cc || [],
+        bcc: job.bcc || [],
+        replyTo: job.replyTo || '',
+        priority: job.priority || 'normal',
+        subject: job.subject,
+        body: job.body,
+        textFallback: job.textFallback || '',
+        isHtml: job.isHtml,
+        inReplyTo: job.inReplyTo || '',
+        references: job.references || '',
+        threadId: job.threadId || null
+      }, account.email);
+      job.status = 'sent';
+      modified = true;
+    } catch (err) {
+      job.status = 'failed';
+      job.error = err.message;
+      modified = true;
+    }
+  }
+
+  if (modified) {
+    await account.save();
+  }
+  return { woken: dueSnoozed.filter((s) => s.status === 'woken').length, sent: dueScheduled.filter((s) => s.status === 'sent').length };
+}
+
+const oauth2Client = createOAuthClient();
 
 // OAuth scopes for Gmail and user profile access
 const SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.modify',
   'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile'
@@ -285,115 +542,7 @@ const checkAccess = async (req, res, next) => {
   }
 };
 
-// Routes
-
-/**
- * Helper: Extract body part from email payload
- */
-function extractEmailPart(payload, mimeType) {
-  if (!payload) return null;
-
-  if (payload.mimeType === mimeType && payload.body.data) {
-    return Buffer.from(payload.body.data, 'base64').toString();
-  }
-
-  if (payload.parts) {
-    const part = payload.parts.find(p => p.mimeType === mimeType);
-    if (part && part.body.data) {
-      return Buffer.from(part.body.data, 'base64').toString();
-    }
-  }
-
-  return null;
-}
-
-/**
- * Helper: Get raw email as MIME string
- */
-function getRawEmail(data) {
-  if (data.raw) {
-    return Buffer.from(data.raw, 'base64').toString();
-  }
-
-  // Construct raw-like view from full payload
-  if (data.payload && data.payload.headers) {
-    const headers = data.payload.headers;
-    let rawStr = headers.map(h => `${h.name}: ${h.value}`).join('\n');
-    rawStr += '\n\n';
-
-    // Append body content
-    const textBody = extractEmailPart(data.payload, 'text/plain');
-    const htmlBody = extractEmailPart(data.payload, 'text/html');
-    if (textBody) {
-      rawStr += textBody;
-    } else if (htmlBody) {
-      rawStr += htmlBody;
-    }
-    return rawStr;
-  }
-
-  return null;
-}
-
-/**
- * Helper: Sanitize HTML to prevent script execution
- * Removes dangerous tags and event handlers to prevent XSS attacks
- */
-function sanitizeHtml(html) {
-  if (!html) return '';
-
-  // As requested, allow all HTML content (no sanitization)
-  return html;
-}
-
-/**
- * Helper: Extract attachments metadata from email payload
- */
-function extractAttachments(payload) {
-  const attachments = [];
-
-  if (!payload) return attachments;
-
-  // Check if payload has parts (multipart message)
-  if (payload.parts) {
-    payload.parts.forEach((part, index) => {
-      // Check if part has a filename (indicates attachment)
-      if (part.filename) {
-        attachments.push({
-          id: part.partId,
-          filename: part.filename,
-          mimeType: part.mimeType,
-          size: part.body.size || 0,
-          index: index
-        });
-      }
-    });
-  }
-
-  return attachments;
-}
-
-/**
- * Helper: Extract extended header metadata
- */
-function extractHeaderMetadata(headers) {
-  const getHeader = (name) => headers.find(h => h.name === name)?.value || '';
-
-  return {
-    contentType: getHeader('Content-Type') || 'text/plain',
-    encoding: getHeader('Content-Transfer-Encoding') || '7bit',
-    from: getHeader('From'),
-    to: getHeader('To'),
-    cc: getHeader('Cc'),
-    bcc: getHeader('Bcc'),
-    subject: getHeader('Subject'),
-    date: getHeader('Date'),
-    messageId: getHeader('Message-ID'),
-    inReplyTo: getHeader('In-Reply-To'),
-    references: getHeader('References'),
-    mimeVersion: getHeader('MIME-Version') || '1.0'
-  };
-}
+// Email helper functions imported from ./lib/emailUtils
 
 // Routes
 
@@ -463,6 +612,82 @@ app.get('/about.html', (req, res) => {
 });
 
 /**
+ * GET /health - Fast liveness probe for Render health checks
+ */
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    uptimeSeconds: Math.floor(process.uptime()),
+    dbConnected: mongoose.connection.readyState === 1,
+    timestamp: new Date().toISOString()
+  });
+});
+
+/**
+ * GET /health/ready - Readiness check for MongoDB and required OAuth/Admin config
+ */
+app.get('/health/ready', (req, res) => {
+  const dbReady = mongoose.connection.readyState === 1;
+  const oauthConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+  const adminConfigured = Boolean(process.env.ADMIN_PASSWORD);
+  const ready = dbReady && oauthConfigured && adminConfigured;
+
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'degraded',
+    checks: {
+      database: dbReady ? 'connected' : 'disconnected',
+      oauth: oauthConfigured ? 'configured' : 'missing',
+      adminPassword: adminConfigured ? 'configured' : 'missing'
+    },
+    callbackUrl: getOAuthCallbackUrl(),
+    timestamp: new Date().toISOString()
+  });
+});
+
+/**
+ * GET /api/stats - Public non-PII service pulse metrics
+ */
+app.get('/api/stats', async (req, res) => {
+  try {
+    const dbConnected = mongoose.connection.readyState === 1;
+    if (!dbConnected) {
+      return res.json({
+        dbConnected: false,
+        totalAccounts: 0,
+        publicAccounts: 0,
+        emailsLast24h: 0,
+        totalEmailsSent: 0,
+        uptimeSeconds: Math.floor(process.uptime())
+      });
+    }
+
+    const accounts = await Account.find({}).select({
+      isPremium: 1,
+      sendingActivity: 1
+    }).lean();
+
+    const last24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const publicAccounts = accounts.filter((a) => !a.isPremium).length;
+    const totalEmailsSent = accounts.reduce((sum, a) => sum + (a.sendingActivity?.length || 0), 0);
+    const emailsLast24h = accounts.reduce((sum, a) => {
+      return sum + (a.sendingActivity || []).filter((act) => new Date(act.timestamp) > last24Hours).length;
+    }, 0);
+
+    res.json({
+      dbConnected: true,
+      totalAccounts: accounts.length,
+      publicAccounts,
+      emailsLast24h,
+      totalEmailsSent,
+      uptimeSeconds: Math.floor(process.uptime())
+    });
+  } catch (error) {
+    logger.error('Public stats error', { error: error.message });
+    res.status(500).json({ error: 'Failed to load service stats' });
+  }
+});
+
+/**
  * GET /auth/google - Initiate Google OAuth2 flow
  */
 app.get('/auth/google', (req, res) => {
@@ -500,15 +725,18 @@ app.get('/auth/google/callback', async (req, res) => {
     // Store or update user account in database (with error handling)
     if (mongoose.connection.readyState === 1) {
       try {
+        const updateDoc = {
+          email: userEmail,
+          lastAccessed: new Date()
+        };
+        if (tokens.refresh_token) {
+          updateDoc.refreshToken = tokens.refresh_token;
+        }
         await Account.findOneAndUpdate(
           { email: userEmail },
-          { 
-            email: userEmail,
-            refreshToken: tokens.refresh_token,
-            lastAccessed: new Date()
-          },
-          { 
-            upsert: true,
+          updateDoc,
+          {
+            upsert: Boolean(tokens.refresh_token),
             new: true,
             timeout: 10000 // 10 second timeout
           }
@@ -539,143 +767,652 @@ app.get('/auth/google/callback', async (req, res) => {
 
 /**
  * GET /inbox/:email - Retrieve inbox emails for specified Gmail account
+ * Query params: label (INBOX|SENT|STARRED|TRASH|SPAM|ALL|customLabelId), q, maxResults, pageToken
  */
 app.get('/inbox/:email', checkAccess, async (req, res) => {
   try {
     const { account } = req;
-    
-    // Set up OAuth2 client with stored refresh token
-    const accountOAuth = new google.auth.OAuth2(
-      process.env.GOOGLE_CLIENT_ID,
-      process.env.GOOGLE_CLIENT_SECRET,
-      process.env.OAUTH_CALLBACK_URL || 'https://mailpro-nafij.onrender.com/auth/google/callback'
-    );
-    
-    accountOAuth.setCredentials({
-      refresh_token: account.refreshToken
-    });
-    
-    // Initialize Gmail API
-    const gmail = google.gmail({ version: 'v1', auth: accountOAuth });
-    
-    // Get list of messages from inbox (last 10)
-    const { data: messageList } = await gmail.users.messages.list({
-      userId: 'me',
-      labelIds: ['INBOX'],
-      maxResults: 10
-    });
-    
-    if (!messageList.messages) {
-      return res.json({ emails: [], account: account.email });
+    const { label = 'INBOX', q = '', maxResults = '20', pageToken = '' } = req.query;
+
+    // Opportunistically process any due snoozed or scheduled items for this account
+    if (
+      (account.snoozedEmails || []).some((s) => s.status === 'snoozed' && new Date(s.wakeAt) <= new Date()) ||
+      (account.scheduledEmails || []).some((s) => s.status === 'pending' && new Date(s.sendAt) <= new Date())
+    ) {
+      await processAccountMailQueue(account);
     }
-    
-    // Get detailed information for each message
+
+    const gmail = createGmailClient(account);
+    const parsedMax = Math.min(50, Math.max(5, parseInt(maxResults, 10) || 20));
+
+    const listParams = {
+      userId: 'me',
+      maxResults: parsedMax
+    };
+
+    if (label && label !== 'ALL') {
+      listParams.labelIds = [label];
+    }
+    if (q && q.trim()) {
+      listParams.q = q.trim();
+    }
+    if (pageToken && pageToken.trim()) {
+      listParams.pageToken = pageToken.trim();
+    }
+
+    const { data: messageList } = await gmail.users.messages.list(listParams);
+    const canCompose = req.session.userEmail === account.email || req.session.isAdmin === true;
+    const contacts = extractUniqueContacts([], account.sendingActivity || []);
+    const preferences = {
+      signature: account.signature || { enabled: false, html: '' },
+      undoSendSeconds: account.preferences?.undoSendSeconds ?? 5,
+      splitPane: account.preferences?.splitPane ?? true
+    };
+
+    if (!messageList.messages) {
+      return res.json({
+        emails: [],
+        account: account.email,
+        isPremium: account.isPremium,
+        canCompose,
+        maxAttachmentMb: MAX_ATTACHMENT_MB,
+        quotaConfig: account.quotaConfig || null,
+        preferences,
+        contacts,
+        nextPageToken: null,
+        resultSizeEstimate: 0
+      });
+    }
+
     const emailPromises = messageList.messages.map(async (message) => {
       const { data } = await gmail.users.messages.get({
         userId: 'me',
         id: message.id,
-        format: 'metadata',
-        metadataHeaders: ['Subject', 'From', 'Date']
+        format: 'full'
       });
-      
-      const headers = data.payload.headers;
-      const getHeader = (name) => headers.find(h => h.name === name)?.value || '';
-      
+
+      const headers = data.payload?.headers || [];
+      const getHeader = (name) => headers.find((h) => h.name && h.name.toLowerCase() === name.toLowerCase())?.value || '';
+      const subject = getHeader('Subject');
+      const labelIds = data.labelIds || [];
+      const detectedOtps = extractOtpCodes(subject, data.snippet || '');
+      const attachments = extractAttachments(data.payload);
+
       return {
         id: message.id,
-        subject: getHeader('Subject'),
+        threadId: data.threadId || null,
+        subject,
         from: getHeader('From'),
+        to: getHeader('To'),
         date: getHeader('Date'),
-        snippet: data.snippet
+        snippet: data.snippet || '',
+        labelIds,
+        isUnread: labelIds.includes('UNREAD'),
+        isStarred: labelIds.includes('STARRED'),
+        hasAttachments: attachments.length > 0,
+        attachmentCount: attachments.length,
+        detectedOtp: detectedOtps[0] || null
       };
     });
-    
+
     const emails = await Promise.all(emailPromises);
-    
-    // Update last accessed timestamp
+    const enrichedContacts = extractUniqueContacts(emails, account.sendingActivity || []);
+
     await Account.findByIdAndUpdate(account._id, { lastAccessed: new Date() });
-    
+
     console.log(`📧 Retrieved ${emails.length} emails for ${account.email}`);
-    res.json({ 
-      emails, 
+    res.json({
+      emails,
       account: account.email,
-      isPremium: account.isPremium
+      isPremium: account.isPremium,
+      canCompose,
+      maxAttachmentMb: MAX_ATTACHMENT_MB,
+      quotaConfig: account.quotaConfig || null,
+      preferences,
+      contacts: enrichedContacts,
+      nextPageToken: messageList.nextPageToken || null,
+      resultSizeEstimate: messageList.resultSizeEstimate || emails.length
     });
-    
   } catch (error) {
     console.error('❌ Inbox fetch error:', error);
-    res.status(500).json({ error: 'Failed to fetch inbox' });
+    res.status(500).json({ error: 'Failed to fetch inbox: ' + error.message });
   }
 });
 
 /**
- * GET /email/:email/:messageId - Get full email content with multi-view support
+ * GET /thread/:email/:threadId - Fetch full Gmail conversation thread with all messages
+ */
+app.get('/thread/:email/:threadId', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    const { threadId } = req.params;
+    const gmail = createGmailClient(account);
+
+    const { data } = await gmail.users.threads.get({
+      userId: 'me',
+      id: threadId,
+      format: 'full'
+    });
+
+    const messages = (data.messages || []).map(formatMessageDetail);
+    res.json({
+      threadId: data.id,
+      messageCount: messages.length,
+      subject: messages[0]?.subject || '(No Subject)',
+      messages
+    });
+  } catch (error) {
+    console.error('❌ Thread fetch error:', error);
+    res.status(500).json({ error: 'Failed to fetch conversation thread' });
+  }
+});
+
+/**
+ * GET /email/:email/:messageId - Get full email content with multi-view, attachments & intelligence
  */
 app.get('/email/:email/:messageId', checkAccess, async (req, res) => {
   try {
     const { account } = req;
     const { messageId } = req.params;
+    const gmail = createGmailClient(account);
 
-    // Set up OAuth2 client with stored refresh token
-    const accountOAuth = new google.auth.OAuth2(
-      process.env.GOOGLE_CLIENT_ID,
-      process.env.GOOGLE_CLIENT_SECRET,
-      process.env.OAUTH_CALLBACK_URL || 'https://mailpro-nafij.onrender.com/auth/google/callback'
-    );
-
-    accountOAuth.setCredentials({
-      refresh_token: account.refreshToken
-    });
-
-    // Initialize Gmail API
-    const gmail = google.gmail({ version: 'v1', auth: accountOAuth });
-
-    // Get full message content
     const { data } = await gmail.users.messages.get({
       userId: 'me',
       id: messageId,
       format: 'full'
     });
 
-    const headers = data.payload.headers;
-    const getHeader = (name) => headers.find(h => h.name === name)?.value || '';
-
-    // Extract all view formats
-    const plainText = extractEmailPart(data.payload, 'text/plain');
-    const htmlContent = extractEmailPart(data.payload, 'text/html');
-    const rawEmail = getRawEmail(data);
-
-    // Determine primary content type and auto-select initial view
-    let contentType = 'text';
-    let primaryContent = plainText || '';
-
-    if (htmlContent && !plainText) {
-      contentType = 'html';
-      primaryContent = sanitizeHtml(htmlContent);
-    } else if (htmlContent && plainText) {
-      contentType = 'multipart';
-      primaryContent = plainText;
-    }
-
-    res.json({
-      id: messageId,
-      subject: getHeader('Subject'),
-      from: getHeader('From'),
-      to: getHeader('To'),
-      date: getHeader('Date'),
-      contentType: contentType,
-      views: {
-        raw: rawEmail || plainText || htmlContent || '',
-        html: htmlContent ? sanitizeHtml(htmlContent) : null,
-        text: plainText || null
-      },
-      body: primaryContent,
-      snippet: data.snippet
-    });
-
+    res.json(formatMessageDetail(data));
   } catch (error) {
     console.error('❌ Email fetch error:', error);
     res.status(500).json({ error: 'Failed to fetch email' });
+  }
+});
+
+/**
+ * GET /email/:email/:messageId/attachment/:attachmentId - Download or inline-preview an email attachment
+ */
+app.get('/email/:email/:messageId/attachment/:attachmentId', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    const { messageId, attachmentId } = req.params;
+    const filename = (req.query.filename || 'attachment').replace(/["\r\n\\\/]/g, '_');
+    const mimeType = req.query.mimeType || 'application/octet-stream';
+    const isInline = req.query.inline === '1';
+
+    const gmail = createGmailClient(account);
+    const { data } = await gmail.users.messages.attachments.get({
+      userId: 'me',
+      messageId,
+      id: attachmentId
+    });
+
+    if (!data || !data.data) {
+      return res.status(404).json({ error: 'Attachment not found' });
+    }
+
+    const base64 = data.data.replace(/-/g, '+').replace(/_/g, '/');
+    const buffer = Buffer.from(base64, 'base64');
+
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Disposition', `${isInline ? 'inline' : 'attachment'}; filename="${filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(buffer);
+  } catch (error) {
+    console.error('❌ Attachment download error:', error);
+    res.status(500).json({ error: 'Failed to download attachment' });
+  }
+});
+
+/**
+ * GET /labels/:email - List Gmail system & custom labels
+ */
+app.get('/labels/:email', checkAccess, async (req, res) => {
+  try {
+    const gmail = createGmailClient(req.account);
+    const { data } = await gmail.users.labels.list({ userId: 'me' });
+    const rawLabels = data.labels || [];
+
+    // Fetch counts for user labels and key system labels
+    const userLabels = rawLabels.filter((l) => l.type === 'user').slice(0, 25);
+    const detailedUser = await Promise.all(
+      userLabels.map(async (lbl) => {
+        try {
+          const detail = await gmail.users.labels.get({ userId: 'me', id: lbl.id });
+          return detail.data;
+        } catch (_) {
+          return lbl;
+        }
+      })
+    );
+
+    res.json({
+      systemLabels: rawLabels.filter((l) => l.type === 'system'),
+      userLabels: detailedUser
+    });
+  } catch (error) {
+    console.error('❌ Labels fetch error:', error);
+    res.status(500).json({ error: 'Failed to fetch labels' });
+  }
+});
+
+/**
+ * POST /labels/:email - Create a custom Gmail label
+ */
+app.post('/labels/:email', checkAccess, async (req, res) => {
+  try {
+    const { name } = req.body;
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ error: 'Label name is required' });
+    }
+    const gmail = createGmailClient(req.account);
+    const { data } = await gmail.users.labels.create({
+      userId: 'me',
+      requestBody: {
+        name: String(name).trim(),
+        labelListVisibility: 'labelShow',
+        messageListVisibility: 'show'
+      }
+    });
+    res.json({ success: true, label: data });
+  } catch (error) {
+    const status = error.code || error.response?.status;
+    if (status === 403) {
+      return res.status(403).json({ error: 'Re-authorization required to create labels', insufficientScope: true, reauthUrl: '/auth/google' });
+    }
+    res.status(500).json({ error: 'Failed to create label: ' + error.message });
+  }
+});
+
+/**
+ * POST /email/:email/:messageId/labels - Add or remove custom labels on a message
+ */
+app.post('/email/:email/:messageId/labels', checkAccess, async (req, res) => {
+  try {
+    const { addLabelIds = [], removeLabelIds = [] } = req.body;
+    const gmail = createGmailClient(req.account);
+    const { data } = await gmail.users.messages.modify({
+      userId: 'me',
+      id: req.params.messageId,
+      requestBody: { addLabelIds, removeLabelIds }
+    });
+    res.json({ success: true, labelIds: data.labelIds || [] });
+  } catch (error) {
+    const status = error.code || error.response?.status;
+    if (status === 403) {
+      return res.status(403).json({ error: 'Re-authorization required to modify labels', insufficientScope: true, reauthUrl: '/auth/google' });
+    }
+    res.status(500).json({ error: 'Failed to update labels' });
+  }
+});
+
+/**
+ * GET /drafts/:email - List Gmail drafts
+ */
+app.get('/drafts/:email', checkAccess, async (req, res) => {
+  try {
+    const gmail = createGmailClient(req.account);
+    const { data: listData } = await gmail.users.drafts.list({ userId: 'me', maxResults: 25 });
+    if (!listData.drafts || listData.drafts.length === 0) {
+      return res.json({ drafts: [] });
+    }
+
+    const drafts = await Promise.all(
+      listData.drafts.map(async (d) => {
+        const { data } = await gmail.users.drafts.get({ userId: 'me', id: d.id, format: 'full' });
+        const msg = data.message ? formatMessageDetail(data.message) : null;
+        return {
+          draftId: d.id,
+          messageId: data.message?.id || null,
+          threadId: data.message?.threadId || null,
+          to: msg?.to || '',
+          cc: msg?.cc || '',
+          subject: msg?.subject || '(No Subject)',
+          snippet: msg?.snippet || '',
+          isHtml: Boolean(msg?.views?.html),
+          body: msg?.views?.html || msg?.views?.text || ''
+        };
+      })
+    );
+
+    res.json({ drafts });
+  } catch (error) {
+    console.error('❌ Drafts fetch error:', error);
+    res.status(500).json({ error: 'Failed to fetch drafts' });
+  }
+});
+
+/**
+ * POST /drafts/:email - Create or update a Gmail draft (with full HTML & attachments)
+ */
+app.post('/drafts/:email', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    const userEmail = req.session.userEmail;
+    if (userEmail !== account.email && !req.session.isAdmin) {
+      return res.status(403).json({ error: 'Only account owner or admin can save Gmail drafts' });
+    }
+
+    const { draftId, to = '', cc = '', bcc = '', replyTo = '', priority = 'normal', subject = '', body = '', textFallback = '', isHtml = false, attachments = [] } = req.body;
+    const raw = buildRawMimeMessage({
+      from: account.email,
+      to: parseRecipientList(to),
+      cc: parseRecipientList(cc),
+      bcc: parseRecipientList(bcc),
+      replyTo,
+      priority,
+      subject,
+      body,
+      textFallback,
+      isHtml: Boolean(isHtml),
+      attachments
+    });
+
+    const gmail = createGmailClient(account);
+    const result = draftId
+      ? await gmail.users.drafts.update({ userId: 'me', id: draftId, requestBody: { message: { raw } } })
+      : await gmail.users.drafts.create({ userId: 'me', requestBody: { message: { raw } } });
+
+    res.json({ success: true, draftId: result.data.id });
+  } catch (error) {
+    const status = error.code || error.response?.status;
+    if (status === 403) {
+      return res.status(403).json({ error: 'Re-authorization required to save Gmail drafts', insufficientScope: true, reauthUrl: '/auth/google' });
+    }
+    res.status(500).json({ error: 'Failed to save draft: ' + error.message });
+  }
+});
+
+/**
+ * POST /drafts/:email/:draftId/send - Send an existing Gmail draft
+ */
+app.post('/drafts/:email/:draftId/send', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    if (req.session.userEmail !== account.email && !req.session.isAdmin) {
+      return res.status(403).json({ error: 'Unauthorized to send draft' });
+    }
+    const gmail = createGmailClient(account);
+    const { data } = await gmail.users.drafts.send({
+      userId: 'me',
+      requestBody: { id: req.params.draftId }
+    });
+    res.json({ success: true, messageId: data.id });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to send draft: ' + error.message });
+  }
+});
+
+/**
+ * DELETE /drafts/:email/:draftId - Delete a Gmail draft
+ */
+app.delete('/drafts/:email/:draftId', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    if (req.session.userEmail !== account.email && !req.session.isAdmin) {
+      return res.status(403).json({ error: 'Unauthorized to delete draft' });
+    }
+    const gmail = createGmailClient(account);
+    await gmail.users.drafts.delete({ userId: 'me', id: req.params.draftId });
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete draft' });
+  }
+});
+
+/**
+ * GET /account/:email/preferences & PUT /account/:email/preferences - Signatures & composer preferences
+ */
+app.get('/account/:email/preferences', checkAccess, (req, res) => {
+  const { account } = req;
+  res.json({
+    signature: account.signature || { enabled: false, html: '' },
+    preferences: account.preferences || { undoSendSeconds: 5, splitPane: true }
+  });
+});
+
+app.put('/account/:email/preferences', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    if (req.session.userEmail !== account.email && !req.session.isAdmin) {
+      return res.status(403).json({ error: 'Only account owner or admin can update preferences' });
+    }
+    const { signature, undoSendSeconds, splitPane } = req.body;
+    if (signature !== undefined) {
+      account.signature = {
+        enabled: Boolean(signature.enabled),
+        html: String(signature.html || '').slice(0, 10000)
+      };
+    }
+    if (!account.preferences) account.preferences = { undoSendSeconds: 5, splitPane: true };
+    if (undoSendSeconds !== undefined) {
+      account.preferences.undoSendSeconds = Math.min(30, Math.max(0, parseInt(undoSendSeconds, 10) || 0));
+    }
+    if (splitPane !== undefined) {
+      account.preferences.splitPane = Boolean(splitPane);
+    }
+    await account.save();
+    res.json({ success: true, signature: account.signature, preferences: account.preferences });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update preferences' });
+  }
+});
+
+/**
+ * Scheduled Send endpoints: GET /scheduled/:email, POST /scheduled/:email, DELETE /scheduled/:email/:jobId
+ */
+app.get('/scheduled/:email', checkAccess, (req, res) => {
+  const pending = (req.account.scheduledEmails || [])
+    .filter((s) => s.status === 'pending')
+    .sort((a, b) => new Date(a.sendAt) - new Date(b.sendAt));
+  res.json({ scheduled: pending });
+});
+
+app.post('/scheduled/:email', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    if (req.session.userEmail !== account.email && !req.session.isAdmin) {
+      return res.status(403).json({ error: 'Only account owner or admin can schedule emails' });
+    }
+    const { to, cc, bcc, replyTo, priority, subject, body, textFallback, isHtml, threadId, inReplyTo, references, sendAt } = req.body;
+    const toList = parseRecipientList(to);
+    if (!toList.length || !subject || !body || !sendAt) {
+      return res.status(400).json({ error: 'Recipients, subject, body, and sendAt are required' });
+    }
+    const sendDate = new Date(sendAt);
+    if (isNaN(sendDate.getTime()) || sendDate.getTime() < Date.now() - 60000) {
+      return res.status(400).json({ error: 'Invalid or past schedule time' });
+    }
+
+    if (!account.scheduledEmails) account.scheduledEmails = [];
+    account.scheduledEmails.push({
+      to: toList,
+      cc: parseRecipientList(cc),
+      bcc: parseRecipientList(bcc),
+      replyTo: replyTo || null,
+      priority: priority || 'normal',
+      subject,
+      body,
+      textFallback: textFallback || null,
+      isHtml: Boolean(isHtml),
+      threadId: threadId || null,
+      inReplyTo: inReplyTo || null,
+      references: references || null,
+      sendAt: sendDate,
+      status: 'pending'
+    });
+    await account.save();
+    const created = account.scheduledEmails[account.scheduledEmails.length - 1];
+    res.json({ success: true, scheduled: created });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to schedule email' });
+  }
+});
+
+app.delete('/scheduled/:email/:jobId', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    if (req.session.userEmail !== account.email && !req.session.isAdmin) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+    const job = (account.scheduledEmails || []).id(req.params.jobId);
+    if (!job) return res.status(404).json({ error: 'Scheduled email not found' });
+    job.status = 'cancelled';
+    await account.save();
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to cancel scheduled email' });
+  }
+});
+
+/**
+ * Snooze endpoints: GET /snoozed/:email, POST /snooze/:email/:messageId, POST /unsnooze/:email/:messageId
+ */
+app.get('/snoozed/:email', checkAccess, (req, res) => {
+  const snoozed = (req.account.snoozedEmails || [])
+    .filter((s) => s.status === 'snoozed')
+    .sort((a, b) => new Date(a.wakeAt) - new Date(b.wakeAt));
+  res.json({ snoozed });
+});
+
+app.post('/snooze/:email/:messageId', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    const { messageId } = req.params;
+    const { wakeAt, threadId, subject = '', from = '', snippet = '' } = req.body;
+    const wakeDate = new Date(wakeAt);
+    if (isNaN(wakeDate.getTime()) || wakeDate <= new Date()) {
+      return res.status(400).json({ error: 'Valid future wakeAt date is required' });
+    }
+
+    const gmail = createGmailClient(account);
+    await gmail.users.messages.modify({
+      userId: 'me',
+      id: messageId,
+      requestBody: { removeLabelIds: ['INBOX'] }
+    });
+
+    if (!account.snoozedEmails) account.snoozedEmails = [];
+    account.snoozedEmails.push({
+      messageId,
+      threadId: threadId || null,
+      subject,
+      from,
+      snippet,
+      wakeAt: wakeDate,
+      status: 'snoozed'
+    });
+    await account.save();
+    res.json({ success: true, wakeAt: wakeDate });
+  } catch (error) {
+    const status = error.code || error.response?.status;
+    if (status === 403) {
+      return res.status(403).json({ error: 'Re-authorization required to snooze emails', insufficientScope: true, reauthUrl: '/auth/google' });
+    }
+    res.status(500).json({ error: 'Failed to snooze email' });
+  }
+});
+
+app.post('/unsnooze/:email/:messageId', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    const { messageId } = req.params;
+    const gmail = createGmailClient(account);
+    await gmail.users.messages.modify({
+      userId: 'me',
+      id: messageId,
+      requestBody: { addLabelIds: ['INBOX'] }
+    });
+    (account.snoozedEmails || []).forEach((s) => {
+      if (s.messageId === messageId && s.status === 'snoozed') s.status = 'woken';
+    });
+    await account.save();
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to unsnooze email' });
+  }
+});
+
+/**
+ * GET /api/cron/process-mail-queue - Sweeps due scheduled & snoozed emails across accounts
+ */
+app.get('/api/cron/process-mail-queue', async (req, res) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ error: 'Database unavailable' });
+    }
+    const now = new Date();
+    const accounts = await Account.find({
+      $or: [
+        { 'snoozedEmails': { $elemMatch: { status: 'snoozed', wakeAt: { $lte: now } } } },
+        { 'scheduledEmails': { $elemMatch: { status: 'pending', sendAt: { $lte: now } } } }
+      ]
+    });
+    let totalWoken = 0;
+    let totalSent = 0;
+    for (const acc of accounts) {
+      const r = await processAccountMailQueue(acc);
+      totalWoken += r.woken;
+      totalSent += r.sent;
+    }
+    res.json({ processedAccounts: accounts.length, woken: totalWoken, sent: totalSent });
+  } catch (error) {
+    res.status(500).json({ error: 'Queue sweep failed: ' + error.message });
+  }
+});
+
+/**
+ * POST /email/:email/:messageId/modify - Modify message labels in Gmail (archive/trash/read/unread/star/unstar)
+ */
+app.post('/email/:email/:messageId/modify', checkAccess, async (req, res) => {
+  try {
+    const { account } = req;
+    const { messageId } = req.params;
+    const { action } = req.body;
+
+    const actionMap = {
+      'archive': { addLabelIds: [], removeLabelIds: ['INBOX'] },
+      'unarchive': { addLabelIds: ['INBOX'], removeLabelIds: [] },
+      'delete': { addLabelIds: ['TRASH'], removeLabelIds: ['INBOX'] },
+      'mark-read': { addLabelIds: [], removeLabelIds: ['UNREAD'] },
+      'mark-unread': { addLabelIds: ['UNREAD'], removeLabelIds: [] },
+      'star': { addLabelIds: ['STARRED'], removeLabelIds: [] },
+      'unstar': { addLabelIds: [], removeLabelIds: ['STARRED'] }
+    };
+
+    if (!action || !actionMap[action]) {
+      return res.status(400).json({ error: 'Invalid modify action' });
+    }
+
+    const accountOAuth = createOAuthClient();
+    accountOAuth.setCredentials({
+      refresh_token: account.refreshToken
+    });
+
+    const gmail = google.gmail({ version: 'v1', auth: accountOAuth });
+    const { data } = await gmail.users.messages.modify({
+      userId: 'me',
+      id: messageId,
+      requestBody: actionMap[action]
+    });
+
+    res.json({
+      success: true,
+      action,
+      id: messageId,
+      labelIds: data.labelIds || []
+    });
+  } catch (error) {
+    const status = error.code || error.response?.status;
+    if (status === 403) {
+      return res.status(403).json({
+        error: 'This account needs re-authorization to sync Inbox modifications to Gmail.',
+        insufficientScope: true,
+        reauthUrl: '/auth/google'
+      });
+    }
+    console.error('❌ Message modify error:', error);
+    res.status(500).json({ error: 'Failed to modify message' });
   }
 });
 
@@ -697,7 +1434,12 @@ app.get('/accounts', checkAdmin, async (req, res) => {
       isPremium: 1,
       lock: 1,
       createdAt: 1,
-      lastAccessed: 1
+      lastAccessed: 1,
+      lastSentEmail: 1,
+      quotaConfig: 1,
+      sendingActivity: { $slice: -5 },
+      note: 1,
+      tags: 1
     }).sort({ createdAt: -1 });
 
     console.log(`👨‍💼 Admin requested accounts list`);
@@ -750,8 +1492,14 @@ app.get('/available-accounts', async (req, res) => {
       email: 1,
       isPremium: 1
     }).sort({ email: 1 });
-    
-    res.json({ accounts });
+
+    const enriched = accounts.map((acc) => ({
+      email: acc.email,
+      isPremium: acc.isPremium,
+      isOwner: Boolean(isAdmin || (userEmail && userEmail === acc.email))
+    }));
+
+    res.json({ accounts: enriched, isAdmin: Boolean(isAdmin), userEmail: userEmail || null });
     
   } catch (error) {
     console.error('❌ Available accounts fetch error:', error);
@@ -869,6 +1617,17 @@ app.post('/admin/unlock/:email', checkAdmin, async (req, res) => {
     // Unlock account (make public)
     account.isPremium = false;
     account.lock.isLocked = false;
+
+    if (!account.adminAuditLog) {
+      account.adminAuditLog = [];
+    }
+    account.adminAuditLog.push({
+      timestamp: new Date(),
+      action: 'account_unlocked',
+      admin: adminEmail,
+      details: `Account unlocked with reason: ${reason || 'No reason provided'}`,
+      status: 'success'
+    });
 
     await account.save();
 
@@ -988,6 +1747,76 @@ app.get('/admin', (req, res) => {
 });
 
 /**
+ * GET /admin/session - Check if current session is authenticated as admin
+ */
+app.get('/admin/session', (req, res) => {
+  res.json({
+    isAdmin: req.session?.isAdmin === true,
+    adminLoginTime: req.session?.adminLoginTime || null
+  });
+});
+
+/**
+ * POST /admin/account/:email/verify-token - Test stored OAuth refresh token health
+ */
+app.post('/admin/account/:email/verify-token', checkAdmin, async (req, res) => {
+  try {
+    const { email } = req.params;
+    const adminEmail = req.session.userEmail || 'admin';
+    const account = await Account.findOne({ email: email.toLowerCase() });
+
+    if (!account) {
+      return res.status(404).json({ error: 'Account not found' });
+    }
+
+    const accountOAuth = createOAuthClient();
+    accountOAuth.setCredentials({ refresh_token: account.refreshToken });
+    const gmail = google.gmail({ version: 'v1', auth: accountOAuth });
+
+    try {
+      const { data: profile } = await gmail.users.getProfile({ userId: 'me' });
+      if (!account.adminAuditLog) account.adminAuditLog = [];
+      account.adminAuditLog.push({
+        timestamp: new Date(),
+        action: 'token_verified',
+        admin: adminEmail,
+        details: `Token verified healthy (${profile.messagesTotal || 0} messages)`,
+        status: 'success'
+      });
+      await account.save();
+
+      return res.json({
+        healthy: true,
+        email: account.email,
+        messagesTotal: profile.messagesTotal || 0,
+        threadsTotal: profile.threadsTotal || 0,
+        checkedAt: new Date()
+      });
+    } catch (oauthErr) {
+      if (!account.adminAuditLog) account.adminAuditLog = [];
+      account.adminAuditLog.push({
+        timestamp: new Date(),
+        action: 'token_verified',
+        admin: adminEmail,
+        details: `Token check failed: ${oauthErr.message}`,
+        status: 'failed'
+      });
+      await account.save();
+
+      return res.status(200).json({
+        healthy: false,
+        email: account.email,
+        error: oauthErr.message,
+        checkedAt: new Date()
+      });
+    }
+  } catch (error) {
+    console.error('❌ Verify token error:', error);
+    res.status(500).json({ error: 'Failed to verify account token' });
+  }
+});
+
+/**
  * POST /admin/login - Admin login with password and rate limiting
  */
 app.post('/admin/login', (req, res) => {
@@ -1037,41 +1866,39 @@ app.post('/admin/login', (req, res) => {
  */
 app.post('/send', async (req, res) => {
   try {
-    const { email, to, subject, body, cc, bcc, isHtml } = req.body;
+    const {
+      email,
+      to,
+      subject,
+      body,
+      cc,
+      bcc,
+      replyTo,
+      priority,
+      textFallback,
+      isHtml,
+      inReplyTo,
+      references,
+      threadId,
+      attachments = []
+    } = req.body;
     const userEmail = req.session.userEmail;
 
-    // Validation
     if (!email || !to || !subject || !body) {
       return res.status(400).json({
         error: 'Missing required fields: email, to, subject, body'
       });
     }
 
-    // Email format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!EMAIL_REGEX.test(email)) {
       return res.status(400).json({
         error: 'Invalid sender email address format'
       });
     }
 
-    // Parse recipients (handle both array and string formats)
-    const parseRecipients = (recipients) => {
-      if (Array.isArray(recipients)) {
-        return recipients.filter(r => emailRegex.test(r.trim())).map(r => r.trim());
-      }
-      if (typeof recipients === 'string') {
-        return recipients
-          .split(',')
-          .map(r => r.trim())
-          .filter(r => r && emailRegex.test(r));
-      }
-      return [];
-    };
-
-    const recipientsTo = parseRecipients(to);
-    const recipientsCc = parseRecipients(cc);
-    const recipientsBcc = parseRecipients(bcc);
+    const recipientsTo = parseRecipientList(to);
+    const recipientsCc = parseRecipientList(cc);
+    const recipientsBcc = parseRecipientList(bcc);
 
     if (recipientsTo.length === 0) {
       return res.status(400).json({
@@ -1079,7 +1906,6 @@ app.post('/send', async (req, res) => {
       });
     }
 
-    // Validate Cc and Bcc have valid emails if provided
     const allCcBcc = [...recipientsCc, ...recipientsBcc];
     if ((cc || bcc) && allCcBcc.length === 0) {
       return res.status(400).json({
@@ -1087,28 +1913,24 @@ app.post('/send', async (req, res) => {
       });
     }
 
-    // Access control: user can only send from their own accounts, unless they are admin
     if (userEmail !== email.toLowerCase() && !req.session.isAdmin) {
       return res.status(403).json({
         error: 'You can only send emails from your own account'
       });
     }
 
-    // Check if MongoDB is connected
     if (mongoose.connection.readyState !== 1) {
       return res.status(503).json({
         error: 'Database temporarily unavailable. Please try again later.'
       });
     }
 
-    // Find the account
     const account = await Account.findOne({ email: email.toLowerCase() });
     if (!account) {
       return res.status(404).json({ error: 'Account not found' });
     }
 
-    // Rate limiting: check last email sent time
-    const RATE_LIMIT_INTERVAL = 2000; // 2 seconds between emails
+    const RATE_LIMIT_INTERVAL = 2000;
     if (account.lastSentEmail) {
       const timeSinceLastEmail = Date.now() - new Date(account.lastSentEmail).getTime();
       if (timeSinceLastEmail < RATE_LIMIT_INTERVAL) {
@@ -1119,110 +1941,21 @@ app.post('/send', async (req, res) => {
       }
     }
 
-    // Set up OAuth2 client with stored refresh token
-    const accountOAuth = new google.auth.OAuth2(
-      process.env.GOOGLE_CLIENT_ID,
-      process.env.GOOGLE_CLIENT_SECRET,
-      process.env.OAUTH_CALLBACK_URL || 'https://mailpro-nafij.onrender.com/auth/google/callback'
-    );
-
-    accountOAuth.setCredentials({
-      refresh_token: account.refreshToken
-    });
-
-    // Initialize Gmail API
-    const gmail = google.gmail({ version: 'v1', auth: accountOAuth });
-
-    // For sending, we allow raw HTML so users can use <style> tags and proper templates.
-    // The recipient's email client will handle its own security filtering.
-    const finalBody = body;
-
-    // Construct email message with proper MIME format
-    const headers = [
-      `From: ${email}`,
-      `To: ${recipientsTo.join(', ')}`,
-      ...(recipientsCc.length > 0 ? [`Cc: ${recipientsCc.join(', ')}`] : []),
-      `Subject: ${subject}`,
-      `MIME-Version: 1.0`,
-      `Content-Type: ${isHtml ? 'text/html' : 'text/plain'}; charset="UTF-8"`,
-      `Content-Transfer-Encoding: base64`
-    ];
-
-    // Encode the body in base64 to completely preserve HTML, CSS, and special characters
-    // RFC 2045 requires base64 lines to be no longer than 76 characters
-    const base64String = Buffer.from(finalBody, 'utf-8').toString('base64');
-    const bodyEncoded = base64String.match(/.{1,76}/g)?.join('\r\n') || '';
-
-    const emailMessage = [
-      ...headers,
-      '',
-      bodyEncoded
-    ].join('\r\n');
-
-    // Add Bcc recipients to headers for Gmail API (not in actual message headers)
-    const messageBody = isHtml && isHtml.length > 0
-      ? emailMessage
-      : emailMessage;
-
-    // Encode to base64 for Gmail API
-    const encodedMessage = Buffer.from(messageBody).toString('base64')
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/, '');
-
-    // Send the email
-    const sendRes = await gmail.users.messages.send({
-      userId: 'me',
-      requestBody: {
-        raw: encodedMessage
-      }
-    });
-
-    // Record sending activity in database
-    account.lastSentEmail = new Date();
-    const recipientName = recipientsTo[0].split('@')[0];
-    const totalRecipients = recipientsTo.length + recipientsCc.length + recipientsBcc.length;
-
-    account.sendingActivity.push({
-      timestamp: new Date(),
-      recipientEmail: recipientsTo.join(', '),
-      ccEmail: recipientsCc.length > 0 ? recipientsCc.join(', ') : null,
-      bccEmail: recipientsBcc.length > 0 ? recipientsBcc.join(', ') : null,
-      recipientName: recipientName,
-      subject: subject,
-      totalRecipients: totalRecipients,
-      isHtml: isHtml || false,
-      status: 'success'
-    });
-
-    // Keep only last 50 sending activities for storage efficiency
-    if (account.sendingActivity.length > 50) {
-      account.sendingActivity = account.sendingActivity.slice(-50);
-    }
-
-    // Record to admin audit log for observability
-    if (!account.adminAuditLog) {
-      account.adminAuditLog = [];
-    }
-
-    account.adminAuditLog.push({
-      timestamp: new Date(),
-      action: 'email_sent',
-      admin: userEmail || email,
-      details: `Email sent to ${totalRecipients} recipient(s)`,
-      previousValue: null,
-      newValue: {
-        to: recipientsTo,
-        cc: recipientsCc,
-        bcc: recipientsBcc,
-        subject: subject,
-        messageId: sendRes.data.id,
-        isHtml: isHtml || false
-      },
-      status: 'success'
-    });
-
-    await account.save();
+    const { sendRes, totalRecipients } = await sendEmailForAccount(account, {
+      to: recipientsTo,
+      cc: recipientsCc,
+      bcc: recipientsBcc,
+      replyTo: replyTo || '',
+      priority: priority || 'normal',
+      subject,
+      body,
+      textFallback: textFallback || '',
+      isHtml: Boolean(isHtml),
+      inReplyTo: inReplyTo || '',
+      references: references || '',
+      threadId: threadId || null,
+      attachments: Array.isArray(attachments) ? attachments : []
+    }, userEmail || email);
 
     console.log(`📧 Email sent from ${email} to ${recipientsTo.length} recipient(s) (Cc: ${recipientsCc.length}, Bcc: ${recipientsBcc.length}): "${subject}"`);
 
@@ -1230,8 +1963,9 @@ app.post('/send', async (req, res) => {
       success: true,
       message: 'Email sent successfully',
       messageId: sendRes.data.id,
+      threadId: sendRes.data.threadId || threadId || null,
       recipients: totalRecipients,
-      subject: subject,
+      subject,
       timestamp: new Date(),
       recipientSummary: {
         to: recipientsTo.length,
@@ -1241,9 +1975,11 @@ app.post('/send', async (req, res) => {
     });
 
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message, limitType: error.limitType });
+    }
     console.error('❌ Send email error:', error.message);
 
-    // Try to record failed attempt
     try {
       const { email, to, subject } = req.body;
       const userEmail = req.session.userEmail;
@@ -1252,40 +1988,27 @@ app.post('/send', async (req, res) => {
         if (account) {
           const recipientName = to ? (Array.isArray(to) ? to[0] : to).split('@')[0] : 'unknown';
           const recipientEmail = Array.isArray(to) ? to.join(', ') : to || 'unknown';
-
-          // Record to sending activity
           account.sendingActivity.push({
             timestamp: new Date(),
-            recipientEmail: recipientEmail,
-            recipientName: recipientName,
+            recipientEmail,
+            recipientName,
             subject: subject || 'unknown',
             status: 'failed',
             errorMessage: error.message
           });
-
-          // Record to admin audit log
-          if (!account.adminAuditLog) {
-            account.adminAuditLog = [];
-          }
-
+          if (!account.adminAuditLog) account.adminAuditLog = [];
           account.adminAuditLog.push({
             timestamp: new Date(),
             action: 'email_sent',
             admin: userEmail || email,
             details: `Failed to send email: ${error.message}`,
             previousValue: null,
-            newValue: {
-              to: recipientEmail,
-              subject: subject || 'unknown',
-              errorMessage: error.message
-            },
+            newValue: { to: recipientEmail, subject: subject || 'unknown', errorMessage: error.message },
             status: 'failed'
           });
-
           if (account.sendingActivity.length > 50) {
             account.sendingActivity = account.sendingActivity.slice(-50);
           }
-
           await account.save();
         }
       }
@@ -1644,9 +2367,9 @@ app.post('/admin/bulk-action', checkAdmin, async (req, res) => {
 
         account.adminAuditLog.push({
           timestamp: new Date(),
-          action: `account_${action}ed`,
+          action: 'bulk_operation',
           admin: adminEmail,
-          details: `Bulk ${action} operation`,
+          details: `Bulk ${action} operation${reason ? ` (${reason})` : ''}`,
           status: 'success'
         });
 
@@ -2008,12 +2731,49 @@ app.use((req, res) => {
 
 // Start server only if running directly (not as module for Vercel)
 if (require.main === module) {
-  app.listen(PORT, () => {
-    const adminPassword = process.env.ADMIN_PASSWORD || 'nafijpro++';
-    console.log(`🚀 Mail Service running on port ${PORT}`);
-    console.log(`📧 Gmail OAuth2 service ready`);
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 Mail Service running on 0.0.0.0:${PORT}`);
+    console.log(`📧 Gmail OAuth2 callback: ${getOAuthCallbackUrl()}`);
     console.log(`👨‍💼 Admin mode enabled (password configured via environment)`);
   });
+
+  // 60-second background queue sweep for scheduled sends & snoozed emails
+  const queueInterval = setInterval(async () => {
+    if (mongoose.connection.readyState !== 1) return;
+    try {
+      const now = new Date();
+      const accounts = await Account.find({
+        $or: [
+          { snoozedEmails: { $elemMatch: { status: 'snoozed', wakeAt: { $lte: now } } } },
+          { scheduledEmails: { $elemMatch: { status: 'pending', sendAt: { $lte: now } } } }
+        ]
+      });
+      for (const acc of accounts) {
+        await processAccountMailQueue(acc);
+      }
+    } catch (err) {
+      logger.warn('Background mail queue sweep error', { error: err.message });
+    }
+  }, 60000);
+
+  const shutdown = (signal) => {
+    console.log(`🛑 ${signal} received — closing HTTP server and MongoDB...`);
+    clearInterval(queueInterval);
+    server.close(async () => {
+      try {
+        await mongoose.connection.close();
+        console.log('✅ Graceful shutdown complete');
+        process.exit(0);
+      } catch (err) {
+        console.error('❌ Error closing MongoDB during shutdown:', err);
+        process.exit(1);
+      }
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 module.exports = app;

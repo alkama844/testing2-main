@@ -3,31 +3,32 @@ services:
     name: mailpro-nafij
     runtime: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm ci --omit=dev && npm run build
     startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
-      - key: SESSION_KEYS
+      - key: PORT
+        value: 3000
+      - key: MONGO_URI
         sync: false
-      - key: ADMIN_PASSWORD
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: OAUTH_CALLBACK_URL
-        value: https://mailpro-nafij.onrender.com/auth/google/callback
-      - key: MONGODB_URI
+        sync: false
+      - key: SESSION_KEYS
+        generateValue: true
+      - key: ADMIN_PASSWORD
         sync: false
       - key: CANONICAL_URL
-        value: https://mailpro-nafij.onrender.com
+        value: https://mailpro.nafij.me
+      - key: MAX_ATTACHMENT_MB
+        value: "15"
       - key: SUPPORT_EMAIL
         value: support@nafij.me
       - key: HOSTING_CREDIT
         value: hosting@nafijrahaman.me
-    healthCheckPath: /
-    dockerfile: Dockerfile
-    preDeployCommand: npm install && npm run build
-
-databases:
-  - name: mailpro-mongodb
-    plan: free
-    ipWhitelist:
-      - 0.0.0.0/0

@@ -46,35 +46,36 @@
             <a href="/credits.html" class="mailpro-nav-link" title="Credits and Contributors">Credits</a>
         </nav>
         <div class="mailpro-header-right">
-            <button id="themeToggle" class="mailpro-btn-theme-toggle" aria-label="Toggle dark/light theme" title="Toggle theme">🌙</button>
+            <button id="themeToggle" class="mailpro-btn-theme-toggle" aria-label="Toggle dark/light theme" title="Toggle theme"><span data-icon="moon"></span></button>
         </div>
     </header>
-    <div class="container">
+
+    <main id="main" class="container" tabindex="-1">
         <!-- Admin Login Form -->
         <div id="loginForm" class="mailpro-card mailpro-admin-login">
-            <h2 class="mailpro-admin-title">MailPro Nafij Admin Authentication</h2>
+            <h1 class="mailpro-admin-title" style="font-size: var(--fs-3xl);">MailPro Nafij Admin Authentication</h1>
             <div class="mailpro-form-group">
                 <label for="adminPassword" class="mailpro-label">Admin Password:</label>
-                <input type="password" id="adminPassword" class="mailpro-form-control" placeholder="Enter MailPro admin password" aria-label="Admin password for MailPro Nafij">
+                <input type="password" id="adminPassword" class="mailpro-form-control" placeholder="Enter MailPro admin password" aria-label="Admin password for MailPro Nafij" autocomplete="current-password">
             </div>
-            <button onclick="adminLogin()" class="mailpro-btn mailpro-btn-primary" aria-label="Login to MailPro Nafij admin">Login</button>
+            <button type="button" onclick="adminLogin()" class="mailpro-btn mailpro-btn-primary" aria-label="Login to MailPro Nafij admin"><span data-icon="lock"></span> Login</button>
             <div id="loginMessage" class="mailpro-status-message" role="status" aria-live="polite"></div>
         </div>
 
         <!-- Admin Dashboard -->
         <div id="adminDashboard" style="display: none;">
             <div class="mailpro-header">
-                <h1 id="mailpro-admin-heading">MailPro Nafij Administration</h1>
-                <p class="mailpro-admin-description">Manage accounts and premium access control</p>
+                <h1 id="mailpro-admin-heading">MailPro Nafij Command Center</h1>
+                <p class="mailpro-admin-description">Manage accounts, quotas, OAuth health, locks &amp; 24h telemetry</p>
                 <div class="mailpro-header-actions" role="navigation" aria-label="Admin navigation">
-                    <a href="/" class="mailpro-btn mailpro-btn-secondary" title="Back to MailPro Nafij home">Home</a>
-                    <a href="/logout" class="mailpro-btn mailpro-btn-secondary" title="Logout from MailPro admin">Logout</a>
+                    <a href="/" class="mailpro-btn mailpro-btn-secondary" title="Back to MailPro Nafij home"><span data-icon="home"></span> Home</a>
+                    <button type="button" id="adminLogoutBtn" class="mailpro-btn mailpro-btn-secondary" title="Logout from MailPro admin">Logout</button>
                 </div>
             </div>
 
-            <!-- Statistics Dashboard -->
+            <!-- Statistics & 24h Heatmap Dashboard -->
             <div class="mailpro-card">
-                <h2 class="mailpro-admin-section-title">Dashboard Statistics</h2>
+                <h2 class="mailpro-admin-section-title"><span data-icon="activity"></span> Real-Time Telemetry &amp; Accounts</h2>
                 <div class="mailpro-stats">
                     <div class="mailpro-stat-card" id="mailpro-stat-total">
                         <div class="mailpro-stat-number" id="totalAccounts">-</div>
@@ -82,25 +83,186 @@
                     </div>
                     <div class="mailpro-stat-card" id="mailpro-stat-premium">
                         <div class="mailpro-stat-number" id="premiumAccounts">-</div>
-                        <div class="mailpro-stat-label">Premium Accounts</div>
+                        <div class="mailpro-stat-label">Premium / Locked</div>
                     </div>
                     <div class="mailpro-stat-card" id="mailpro-stat-public">
                         <div class="mailpro-stat-number" id="publicAccounts">-</div>
                         <div class="mailpro-stat-label">Public Accounts</div>
                     </div>
+                    <div class="mailpro-stat-card">
+                        <div class="mailpro-stat-number" id="analyticsEmails24h">-</div>
+                        <div class="mailpro-stat-label">Sent Last 24h</div>
+                    </div>
+                    <div class="mailpro-stat-card">
+                        <div class="mailpro-stat-number" id="analyticsSuccessRate">-</div>
+                        <div class="mailpro-stat-label">Delivery Success</div>
+                    </div>
                 </div>
 
-                <div class="mailpro-controls" id="mailpro-admin-controls">
-                    <button class="mailpro-btn mailpro-btn-primary" onclick="loadAccounts()" aria-label="Refresh MailPro account list">Refresh Accounts</button>
-                    <a href="/auth/google" class="mailpro-btn mailpro-btn-primary" title="Connect a new Gmail account to MailPro">Connect New Account</a>
+                <!-- 24-Hour Send Activity Heatmap -->
+                <div style="margin-top: 1.25rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                        <h3 style="margin: 0; font-size: var(--fs-lg);">24-Hour Send Activity (Today)</h3>
+                        <span id="heatmapSummaryText" style="font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-secondary);">Loading hourly stats...</span>
+                    </div>
+                    <div id="hourlyHeatmapGrid" class="mailpro-heatmap-grid" role="img" aria-label="24-hour email sending activity bar chart"></div>
+                </div>
+
+                <div class="mailpro-controls" id="mailpro-admin-controls" style="margin-top: 1.25rem;">
+                    <button type="button" class="mailpro-btn mailpro-btn-primary" onclick="loadAccounts()"><span data-icon="refresh"></span> Refresh Accounts</button>
+                    <button type="button" class="mailpro-btn mailpro-btn-secondary" onclick="runExpiryCheck()"><span data-icon="unlock"></span> Auto-Unlock Expired</button>
+                    <a href="/auth/google" class="mailpro-btn mailpro-btn-primary" title="Connect a new Gmail account to MailPro"><span data-icon="plus"></span> Connect New Account</a>
                 </div>
 
                 <div id="message" class="mailpro-message" role="status" aria-live="polite"></div>
             </div>
 
-            <!-- Email Sending Section -->
+            <!-- Accounts Management with Bulk Actions, Filters & Token Health -->
             <div class="mailpro-card">
-                <h2 class="mailpro-admin-section-title">Send Test Email</h2>
+                <h2 class="mailpro-admin-section-title">Account Management &amp; Monitoring</h2>
+
+                <div class="mailpro-admin-filters">
+                    <div class="mailpro-filters-header">
+                        <h3 class="mailpro-filters-title">Filter &amp; Search Accounts</h3>
+                        <button type="button" class="mailpro-btn mailpro-btn-xs mailpro-btn-secondary" onclick="toggleFiltersPanel()" id="toggleFiltersBtn">Show Filters</button>
+                    </div>
+
+                    <div id="filtersPanel" class="mailpro-filters-panel" style="display: none;">
+                        <div class="mailpro-form-section">
+                            <div class="mailpro-form-row">
+                                <div class="mailpro-form-group">
+                                    <label for="filterEmail" class="mailpro-label">Search Email:</label>
+                                    <input type="text" id="filterEmail" class="mailpro-form-control" placeholder="e.g. john@gmail.com">
+                                </div>
+                                <div class="mailpro-form-group">
+                                    <label for="filterLockStatus" class="mailpro-label">Lock Status:</label>
+                                    <select id="filterLockStatus" class="mailpro-form-control">
+                                        <option value="">-- All --</option>
+                                        <option value="locked">Locked Only</option>
+                                        <option value="unlocked">Unlocked Only</option>
+                                    </select>
+                                </div>
+                                <div class="mailpro-form-group">
+                                    <label for="filterAccountStatus" class="mailpro-label">Account Status:</label>
+                                    <select id="filterAccountStatus" class="mailpro-form-control">
+                                        <option value="">-- All --</option>
+                                        <option value="premium">Premium</option>
+                                        <option value="public">Public</option>
+                                    </select>
+                                </div>
+                                <div class="mailpro-form-group">
+                                    <label for="filterExpiryStatus" class="mailpro-label">Lock Expiry:</label>
+                                    <select id="filterExpiryStatus" class="mailpro-form-control">
+                                        <option value="">-- All --</option>
+                                        <option value="expired">Expired</option>
+                                        <option value="expiring-soon">Expiring Soon (24h)</option>
+                                        <option value="active">Active Expiry</option>
+                                        <option value="no-expiry">No Expiry</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="mailpro-form-row">
+                                <button type="button" class="mailpro-btn mailpro-btn-primary mailpro-btn-full" onclick="applyFilters()">Apply Filters</button>
+                                <button type="button" class="mailpro-btn mailpro-btn-secondary mailpro-btn-full" onclick="clearFilters()">Clear Filters</button>
+                            </div>
+
+                            <div id="filterResults" class="mailpro-filter-results" style="display: none;">
+                                <p id="filterResultsText"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bulk Action Bar -->
+                <div id="bulkActionBar" class="mailpro-alias-bar" style="display: none; justify-content: space-between; margin-bottom: 1rem;">
+                    <span id="bulkSelectedCount" class="mailpro-label" style="margin: 0;">0 selected</span>
+                    <div class="mailpro-intel-row">
+                        <button type="button" class="mailpro-btn mailpro-btn-danger mailpro-btn-small" onclick="openBulkModal('lock')"><span data-icon="lock"></span> Bulk Lock</button>
+                        <button type="button" class="mailpro-btn mailpro-btn-success mailpro-btn-small" onclick="openBulkModal('unlock')"><span data-icon="unlock"></span> Bulk Unlock</button>
+                        <button type="button" class="mailpro-btn mailpro-btn-secondary mailpro-btn-small" onclick="clearAdminSelection()">Clear</button>
+                    </div>
+                </div>
+
+                <!-- Account Monitoring Stats -->
+                <div class="mailpro-monitoring-stats">
+                    <div class="mailpro-monitor-stat">
+                        <span class="mailpro-monitor-label">Locked Accounts:</span>
+                        <span class="mailpro-monitor-value" id="lockedAccountsCount">0</span>
+                    </div>
+                    <div class="mailpro-monitor-stat">
+                        <span class="mailpro-monitor-label">Expiring Soon:</span>
+                        <span class="mailpro-monitor-value" id="expiringAccountsCount">0</span>
+                    </div>
+                    <div class="mailpro-monitor-stat">
+                        <span class="mailpro-monitor-label">Accounts With Quotas:</span>
+                        <span class="mailpro-monitor-value" id="quotaAccountsCount">0</span>
+                    </div>
+                </div>
+
+                <!-- Accounts Table -->
+                <div class="mailpro-table-container">
+                    <table id="accountsTable" role="grid" aria-label="MailPro Nafij connected accounts table">
+                        <thead>
+                            <tr>
+                                <th role="columnheader" style="width: 40px;"><input type="checkbox" id="adminSelectAll" aria-label="Select all accounts"></th>
+                                <th role="columnheader">Email Address</th>
+                                <th role="columnheader">Status &amp; Lock</th>
+                                <th role="columnheader">Quota (Today / Month)</th>
+                                <th role="columnheader">Token Health</th>
+                                <th role="columnheader">Last Accessed</th>
+                                <th role="columnheader">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="accountsTableBody">
+                            <tr>
+                                <td colspan="7" class="mailpro-loading">Please login to view MailPro Nafij accounts</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Rate Limiting & Account Details -->
+            <div class="mailpro-card">
+                <h2 class="mailpro-admin-section-title">Selected Account Inspector</h2>
+                <div id="accountDetailsContainer" style="display: none;">
+                    <div class="mailpro-details-grid">
+                        <div class="mailpro-detail-item">
+                            <div class="mailpro-detail-label">Email:</div>
+                            <div class="mailpro-detail-value" id="detailEmail">-</div>
+                        </div>
+                        <div class="mailpro-detail-item">
+                            <div class="mailpro-detail-label">Account Status:</div>
+                            <div class="mailpro-detail-value" id="detailStatus">-</div>
+                        </div>
+                        <div class="mailpro-detail-item">
+                            <div class="mailpro-detail-label">Last Send:</div>
+                            <div class="mailpro-detail-value" id="detailLastSend">-</div>
+                        </div>
+                        <div class="mailpro-detail-item">
+                            <div class="mailpro-detail-label">Throttle Status:</div>
+                            <div class="mailpro-detail-value" id="detailThrottleStatus">-</div>
+                        </div>
+                        <div class="mailpro-detail-item">
+                            <div class="mailpro-detail-label">Daily Quota Usage:</div>
+                            <div class="mailpro-detail-value" id="detailDailyQuota">-</div>
+                            <div class="mailpro-quota-bar"><div id="detailDailyQuotaBar" class="mailpro-quota-fill" style="width: 0%;"></div></div>
+                        </div>
+                        <div class="mailpro-detail-item">
+                            <div class="mailpro-detail-label">Account Created:</div>
+                            <div class="mailpro-detail-value" id="detailCreated">-</div>
+                        </div>
+                    </div>
+                </div>
+                <div id="noAccountSelected" style="text-align: center; color: var(--text-secondary); padding: 2rem;">
+                    Click any account row above to inspect details, quotas, and sending stats
+                </div>
+            </div>
+
+            <!-- Send Test Email Section -->
+            <div class="mailpro-card">
+                <h2 class="mailpro-admin-section-title"><span data-icon="send"></span> Send Test Email</h2>
                 <div class="mailpro-form-section">
                     <div class="mailpro-form-row">
                         <div class="mailpro-form-group">
@@ -109,66 +271,52 @@
                                 <option value="">-- Select an account --</option>
                             </select>
                         </div>
-                    </div>
-
-                    <div class="mailpro-form-row">
                         <div class="mailpro-form-group">
                             <label for="sendToEmail" class="mailpro-label">To:</label>
-                            <input type="email" id="sendToEmail" class="mailpro-form-control" placeholder="recipient@example.com" aria-label="Email recipient">
+                            <input type="email" id="sendToEmail" class="mailpro-form-control" placeholder="recipient@example.com">
                         </div>
                     </div>
 
                     <div class="mailpro-form-row">
                         <div class="mailpro-form-group">
                             <label for="sendCcEmail" class="mailpro-label">Cc:</label>
-                            <input type="text" id="sendCcEmail" class="mailpro-form-control" placeholder="cc@example.com (comma-separated)" aria-label="Email CC recipients">
+                            <input type="text" id="sendCcEmail" class="mailpro-form-control" placeholder="cc@example.com (comma-separated)">
                         </div>
                         <div class="mailpro-form-group">
                             <label for="sendBccEmail" class="mailpro-label">Bcc:</label>
-                            <input type="text" id="sendBccEmail" class="mailpro-form-control" placeholder="bcc@example.com (comma-separated)" aria-label="Email BCC recipients">
+                            <input type="text" id="sendBccEmail" class="mailpro-form-control" placeholder="bcc@example.com (comma-separated)">
                         </div>
                     </div>
 
-                    <div class="mailpro-form-row">
-                        <div class="mailpro-form-group" style="grid-column: 1 / -1;">
-                            <label for="sendSubject" class="mailpro-label">Subject:</label>
-                            <input type="text" id="sendSubject" class="mailpro-form-control" placeholder="Email subject" aria-label="Email subject">
-                        </div>
+                    <div class="mailpro-form-group">
+                        <label for="sendSubject" class="mailpro-label">Subject:</label>
+                        <input type="text" id="sendSubject" class="mailpro-form-control" placeholder="Email subject">
+                    </div>
+
+                    <div class="mailpro-form-group">
+                        <label for="sendMessage" class="mailpro-label">Message:</label>
+                        <textarea id="sendMessage" class="mailpro-form-control mailpro-textarea" placeholder="Email message body" rows="5"></textarea>
+                    </div>
+
+                    <div class="mailpro-form-group">
+                        <label for="sendIsHtml" class="mailpro-checkbox-label">
+                            <input type="checkbox" id="sendIsHtml">
+                            <span>Send as HTML</span>
+                        </label>
                     </div>
 
                     <div class="mailpro-form-row">
-                        <div class="mailpro-form-group" style="grid-column: 1 / -1;">
-                            <label for="sendMessage" class="mailpro-label">Message:</label>
-                            <textarea id="sendMessage" class="mailpro-form-control mailpro-textarea" placeholder="Email message body" aria-label="Email message body" rows="6"></textarea>
-                        </div>
-                    </div>
-
-                    <div class="mailpro-form-row">
-                        <div class="mailpro-form-group">
-                            <label for="sendIsHtml" class="mailpro-checkbox-label">
-                                <input type="checkbox" id="sendIsHtml" aria-label="Send as HTML email">
-                                <span>Send as HTML</span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <div class="mailpro-form-row">
-                        <button id="sendEmailBtn" class="mailpro-btn mailpro-btn-primary mailpro-btn-full" onclick="sendTestEmail()" aria-label="Send test email">
-                            Send Email
-                        </button>
-                        <button class="mailpro-btn mailpro-btn-secondary mailpro-btn-full" onclick="clearSendForm()" aria-label="Clear send form">
-                            Clear
-                        </button>
+                        <button type="button" id="sendEmailBtn" class="mailpro-btn mailpro-btn-primary mailpro-btn-full" onclick="sendTestEmail()">Send Email</button>
+                        <button type="button" class="mailpro-btn mailpro-btn-secondary mailpro-btn-full" onclick="clearSendForm()">Clear</button>
                     </div>
 
                     <div id="sendFeedback" class="mailpro-message" role="status" aria-live="polite"></div>
-                    <div id="rateLimitWarning" class="mailpro-rate-limit-warning" style="display: none;" role="alert" aria-live="assertive"></div>
                 </div>
             </div>
 
             <!-- Sending Statistics Section -->
             <div class="mailpro-card">
-                <h2 class="mailpro-admin-section-title">Sending Statistics</h2>
+                <h2 class="mailpro-admin-section-title">Account Sending Statistics</h2>
                 <div class="mailpro-stats-mini">
                     <div class="mailpro-stat-mini" id="selectedAccountInfo" style="display: none;">
                         <div class="mailpro-stat-mini-label">Selected Account:</div>
@@ -177,13 +325,13 @@
                 </div>
 
                 <div class="mailpro-controls">
-                    <button class="mailpro-btn mailpro-btn-secondary" onclick="loadSendingStats()" aria-label="Refresh sending statistics">Refresh Stats</button>
+                    <button type="button" class="mailpro-btn mailpro-btn-secondary" onclick="loadSendingStats()">Refresh Stats</button>
                 </div>
 
                 <div class="mailpro-tabs">
-                    <button class="mailpro-tab-btn mailpro-tab-active" onclick="switchStatsTab('recent')" aria-label="View recent sends">Recent Sends</button>
-                    <button class="mailpro-tab-btn" onclick="switchStatsTab('failed')" aria-label="View failed sends">Failed Sends</button>
-                    <button class="mailpro-tab-btn" onclick="switchStatsTab('summary')" aria-label="View sending summary">Summary</button>
+                    <button type="button" class="mailpro-tab-btn mailpro-tab-active" onclick="switchStatsTab('recent')">Recent Sends</button>
+                    <button type="button" class="mailpro-tab-btn" onclick="switchStatsTab('failed')">Failed Sends</button>
+                    <button type="button" class="mailpro-tab-btn" onclick="switchStatsTab('summary')">Summary</button>
                 </div>
 
                 <div id="recentSendsTab" class="mailpro-tab-content mailpro-tab-active">
@@ -198,9 +346,7 @@
                                 </tr>
                             </thead>
                             <tbody id="recentSendsBody">
-                                <tr>
-                                    <td colspan="4" class="mailpro-loading">Select an account to view recent sends</td>
-                                </tr>
+                                <tr><td colspan="4" class="mailpro-loading">Select an account to view recent sends</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -218,9 +364,7 @@
                                 </tr>
                             </thead>
                             <tbody id="failedSendsBody">
-                                <tr>
-                                    <td colspan="4" class="mailpro-loading">Select an account to view failed sends</td>
-                                </tr>
+                                <tr><td colspan="4" class="mailpro-loading">Select an account to view failed sends</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -253,35 +397,33 @@
                 <h2 class="mailpro-admin-section-title">Send Quota Configuration</h2>
                 <div id="quotaConfigContainer" style="display: none;">
                     <div class="mailpro-form-section">
-                        <div class="mailpro-form-row">
-                            <div class="mailpro-form-group">
-                                <label for="quotaEmail" class="mailpro-label">Account Email:</label>
-                                <select id="quotaEmail" class="mailpro-form-control" aria-label="Select account for quota configuration">
-                                    <option value="">-- Select an account --</option>
-                                </select>
-                            </div>
+                        <div class="mailpro-form-group">
+                            <label for="quotaEmail" class="mailpro-label">Account Email:</label>
+                            <select id="quotaEmail" class="mailpro-form-control" aria-label="Select account for quota configuration">
+                                <option value="">-- Select an account --</option>
+                            </select>
                         </div>
 
                         <div class="mailpro-form-row">
                             <div class="mailpro-form-group">
                                 <label for="quotaDailyLimit" class="mailpro-label">Daily Send Limit (0 = unlimited):</label>
-                                <input type="number" id="quotaDailyLimit" class="mailpro-form-control" placeholder="e.g. 100" min="0" aria-label="Daily send limit">
+                                <input type="number" id="quotaDailyLimit" class="mailpro-form-control" placeholder="e.g. 100" min="0">
                             </div>
                             <div class="mailpro-form-group">
                                 <label for="quotaMonthlyLimit" class="mailpro-label">Monthly Send Limit (0 = unlimited):</label>
-                                <input type="number" id="quotaMonthlyLimit" class="mailpro-form-control" placeholder="e.g. 1000" min="0" aria-label="Monthly send limit">
+                                <input type="number" id="quotaMonthlyLimit" class="mailpro-form-control" placeholder="e.g. 1000" min="0">
                             </div>
                         </div>
 
                         <div class="mailpro-form-row">
-                            <button class="mailpro-btn mailpro-btn-primary mailpro-btn-full" onclick="setAccountQuota()" aria-label="Apply quota configuration">Set Quota</button>
-                            <button class="mailpro-btn mailpro-btn-secondary mailpro-btn-full" onclick="resetQuotaForm()" aria-label="Reset quota form">Reset</button>
+                            <button type="button" class="mailpro-btn mailpro-btn-primary mailpro-btn-full" onclick="setAccountQuota()">Set Quota</button>
+                            <button type="button" class="mailpro-btn mailpro-btn-secondary mailpro-btn-full" onclick="resetQuotaForm()">Reset</button>
                         </div>
 
                         <div id="quotaMessage" class="mailpro-message" role="status" aria-live="polite"></div>
                     </div>
                 </div>
-                <div id="noQuotaSelected" style="text-align: center; color: #64748b; padding: 2rem;">
+                <div id="noQuotaSelected" style="text-align: center; color: var(--text-secondary); padding: 2rem;">
                     Select an account to configure send quotas
                 </div>
             </div>
@@ -293,27 +435,28 @@
                     <div class="mailpro-form-row">
                         <div class="mailpro-form-group">
                             <label for="auditFilterEmail" class="mailpro-label">Filter by Email:</label>
-                            <input type="text" id="auditFilterEmail" class="mailpro-form-control" placeholder="Search email (optional)" aria-label="Filter audit log by email">
+                            <input type="text" id="auditFilterEmail" class="mailpro-form-control" placeholder="Search email (optional)">
                         </div>
                         <div class="mailpro-form-group">
                             <label for="auditFilterAction" class="mailpro-label">Filter by Action:</label>
-                            <select id="auditFilterAction" class="mailpro-form-control" aria-label="Filter audit log by action type">
+                            <select id="auditFilterAction" class="mailpro-form-control">
                                 <option value="">-- All Actions --</option>
                                 <option value="account_locked">Account Locked</option>
                                 <option value="account_unlocked">Account Unlocked</option>
                                 <option value="quota_set">Quota Set</option>
-                                <option value="quota_updated">Quota Updated</option>
+                                <option value="token_verified">Token Verified</option>
                                 <option value="bulk_operation">Bulk Operation</option>
+                                <option value="email_sent">Email Sent</option>
                             </select>
                         </div>
                         <div class="mailpro-form-group">
                             <label for="auditLimit" class="mailpro-label">Limit:</label>
-                            <input type="number" id="auditLimit" class="mailpro-form-control" value="100" min="10" max="1000" aria-label="Audit log result limit">
+                            <input type="number" id="auditLimit" class="mailpro-form-control" value="100" min="10" max="1000">
                         </div>
                     </div>
 
                     <div class="mailpro-form-row">
-                        <button class="mailpro-btn mailpro-btn-primary mailpro-btn-full" onclick="loadAuditLog()" aria-label="Load audit log with filters">Load Audit Log</button>
+                        <button type="button" class="mailpro-btn mailpro-btn-primary mailpro-btn-full" onclick="loadAuditLog()">Load Audit Log</button>
                     </div>
                 </div>
 
@@ -330,152 +473,23 @@
                             </tr>
                         </thead>
                         <tbody id="auditLogBody">
-                            <tr>
-                                <td colspan="6" class="mailpro-loading">Click "Load Audit Log" to view admin actions</td>
-                            </tr>
+                            <tr><td colspan="6" class="mailpro-loading">Click "Load Audit Log" to view admin actions</td></tr>
                         </tbody>
                     </table>
                 </div>
             </div>
+        </div>
+    </main>
 
-            <!-- Rate Limiting & Account Details -->
-            <div class="mailpro-card">
-                <h2 class="mailpro-admin-section-title">Rate Limiting & Account Details</h2>
-                <div id="accountDetailsContainer" style="display: none;">
-                    <div class="mailpro-details-grid">
-                        <div class="mailpro-detail-item">
-                            <div class="mailpro-detail-label">Email:</div>
-                            <div class="mailpro-detail-value" id="detailEmail">-</div>
-                        </div>
-                        <div class="mailpro-detail-item">
-                            <div class="mailpro-detail-label">Account Status:</div>
-                            <div class="mailpro-detail-value" id="detailStatus">-</div>
-                        </div>
-                        <div class="mailpro-detail-item">
-                            <div class="mailpro-detail-label">Last Send:</div>
-                            <div class="mailpro-detail-value" id="detailLastSend">-</div>
-                        </div>
-                        <div class="mailpro-detail-item">
-                            <div class="mailpro-detail-label">Throttle Status:</div>
-                            <div class="mailpro-detail-value" id="detailThrottleStatus">-</div>
-                        </div>
-                        <div class="mailpro-detail-item">
-                            <div class="mailpro-detail-label">Rate Limit (min):</div>
-                            <div class="mailpro-detail-value">2 seconds</div>
-                        </div>
-                        <div class="mailpro-detail-item">
-                            <div class="mailpro-detail-label">Account Created:</div>
-                            <div class="mailpro-detail-value" id="detailCreated">-</div>
-                        </div>
-                    </div>
-                </div>
-                <div id="noAccountSelected" style="text-align: center; color: #64748b; padding: 2rem;">
-                    Select an account from the accounts list to view details
-                </div>
+    <!-- Accessible Claymorphic Admin Modal (Lock / Unlock / Bulk / Lock History) -->
+    <div id="adminModalOverlay" class="mailpro-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+        <div class="mailpro-modal">
+            <div class="mailpro-modal-header">
+                <h3 id="adminModalTitle" class="mailpro-modal-title">Modal</h3>
+                <button type="button" class="mailpro-btn-close" id="adminModalClose" aria-label="Close modal">&times;</button>
             </div>
-
-            <!-- Accounts Management with Advanced Filtering -->
-            <div class="mailpro-card">
-                <h2 class="mailpro-admin-section-title">Account Management & Monitoring</h2>
-
-                <!-- Enhanced Filtering/Search UX -->
-                <div class="mailpro-admin-filters">
-                    <div class="mailpro-filters-header">
-                        <h3 class="mailpro-filters-title">Filter & Search Accounts</h3>
-                        <button class="mailpro-btn mailpro-btn-xs mailpro-btn-secondary" onclick="toggleFiltersPanel()" id="toggleFiltersBtn">Show Filters</button>
-                    </div>
-
-                    <div id="filtersPanel" class="mailpro-filters-panel" style="display: none;">
-                        <div class="mailpro-form-section">
-                            <div class="mailpro-form-row">
-                                <div class="mailpro-form-group">
-                                    <label for="filterEmail" class="mailpro-label">Search Email:</label>
-                                    <input type="text" id="filterEmail" class="mailpro-form-control" placeholder="e.g. john@gmail.com" aria-label="Search accounts by email">
-                                </div>
-                            </div>
-
-                            <div class="mailpro-form-row">
-                                <div class="mailpro-form-group">
-                                    <label for="filterLockStatus" class="mailpro-label">Lock Status:</label>
-                                    <select id="filterLockStatus" class="mailpro-form-control" aria-label="Filter by lock status">
-                                        <option value="">-- All --</option>
-                                        <option value="locked">Locked Only</option>
-                                        <option value="unlocked">Unlocked Only</option>
-                                    </select>
-                                </div>
-                                <div class="mailpro-form-group">
-                                    <label for="filterAccountStatus" class="mailpro-label">Account Status:</label>
-                                    <select id="filterAccountStatus" class="mailpro-form-control" aria-label="Filter by account status">
-                                        <option value="">-- All --</option>
-                                        <option value="premium">Premium</option>
-                                        <option value="public">Public</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div class="mailpro-form-row">
-                                <div class="mailpro-form-group">
-                                    <label for="filterExpiryStatus" class="mailpro-label">Lock Expiry:</label>
-                                    <select id="filterExpiryStatus" class="mailpro-form-control" aria-label="Filter by lock expiry status">
-                                        <option value="">-- All --</option>
-                                        <option value="expired">Expired</option>
-                                        <option value="expiring-soon">Expiring Soon (24h)</option>
-                                        <option value="active">Active Expiry</option>
-                                        <option value="no-expiry">No Expiry</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div class="mailpro-form-row">
-                                <button class="mailpro-btn mailpro-btn-primary mailpro-btn-full" onclick="applyFilters()" aria-label="Apply account filters">Apply Filters</button>
-                                <button class="mailpro-btn mailpro-btn-secondary mailpro-btn-full" onclick="clearFilters()" aria-label="Clear all filters">Clear Filters</button>
-                            </div>
-
-                            <div id="filterResults" class="mailpro-filter-results" style="display: none;">
-                                <p id="filterResultsText"></p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Account Monitoring Stats -->
-                <div class="mailpro-monitoring-stats">
-                    <div class="mailpro-monitor-stat">
-                        <span class="mailpro-monitor-label">Locked Accounts:</span>
-                        <span class="mailpro-monitor-value" id="lockedAccountsCount">0</span>
-                    </div>
-                    <div class="mailpro-monitor-stat">
-                        <span class="mailpro-monitor-label">Expiring Soon:</span>
-                        <span class="mailpro-monitor-value" id="expiringAccountsCount">0</span>
-                    </div>
-                    <div class="mailpro-monitor-stat">
-                        <span class="mailpro-monitor-label">Total Activity Events:</span>
-                        <span class="mailpro-monitor-value" id="totalActivityCount">0</span>
-                    </div>
-                </div>
-
-                <!-- Accounts Table -->
-                <div class="mailpro-table-container">
-                    <table id="accountsTable" role="grid" aria-label="MailPro Nafij connected accounts table">
-                        <thead>
-                            <tr>
-                                <th role="columnheader">Email Address</th>
-                                <th role="columnheader">Account Status</th>
-                                <th role="columnheader">Lock Status</th>
-                                <th role="columnheader">Lock Reason</th>
-                                <th role="columnheader">Created Date</th>
-                                <th role="columnheader">Last Accessed</th>
-                                <th role="columnheader">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="accountsTableBody">
-                            <tr>
-                                <td colspan="7" class="mailpro-loading">Please login to view MailPro Nafij accounts</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            <div id="adminModalBody" class="mailpro-modal-body"></div>
+            <div id="adminModalFooter" class="mailpro-modal-footer"></div>
         </div>
     </div>
 
@@ -517,52 +531,70 @@
         </div>
     </footer>
 
+    <script src="global.js" defer></script>
     <script>
-        // MailPro Nafij SEO Constants
-        const MAILPRO_SITE_NAME = 'MailPro Nafij';
-        const MAILPRO_ADMIN_CONTEXT = 'Administrator Panel';
-        const RATE_LIMIT_INTERVAL = 2000; // 2 seconds between emails
-
+        const RATE_LIMIT_INTERVAL = 2000;
         let isLoggedIn = false;
         let currentSelectedAccount = null;
         let allAccounts = [];
         let filteredAccounts = [];
-        let currentFilters = {
-            email: '',
-            lockStatus: '',
-            accountStatus: '',
-            expiryStatus: ''
-        };
+        let selectedAdminEmails = new Set();
+        let tokenHealthMap = {};
+        let currentFilters = { email: '', lockStatus: '', accountStatus: '', expiryStatus: '' };
 
-        /**
-         * Admin login function
-         */
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text == null ? '' : String(text);
+            return div.innerHTML;
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return '-';
+            const date = new Date(dateString);
+            if (isNaN(date.getTime())) return '-';
+            return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function openAdminModal(title, bodyHtml, footerHtml) {
+            document.getElementById('adminModalTitle').textContent = title;
+            document.getElementById('adminModalBody').innerHTML = bodyHtml;
+            document.getElementById('adminModalFooter').innerHTML = footerHtml;
+            document.getElementById('adminModalOverlay').style.display = 'flex';
+        }
+
+        function closeAdminModal() {
+            document.getElementById('adminModalOverlay').style.display = 'none';
+        }
+
+        async function checkExistingSession() {
+            try {
+                const res = await fetch('/admin/session', { credentials: 'include' });
+                const data = await res.json();
+                if (data.isAdmin) {
+                    isLoggedIn = true;
+                    document.getElementById('loginForm').style.display = 'none';
+                    document.getElementById('adminDashboard').style.display = 'block';
+                    loadAccounts();
+                }
+            } catch (_) {}
+        }
+
         async function adminLogin() {
             const password = document.getElementById('adminPassword').value;
-            const messageDiv = document.getElementById('loginMessage');
-
             if (!password) {
                 showLoginMessage('Please enter MailPro Nafij admin password', 'error');
                 return;
             }
-
             try {
-                // Fetch CSRF token first
-                const csrfResponse = await fetch('/csrf-token');
-                const csrfData = await csrfResponse.json();
-                const csrfToken = csrfData.csrfToken;
-
+                const csrfRes = await fetch('/csrf-token');
+                const csrfData = await csrfRes.json();
                 const response = await fetch('/admin/login', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ password, csrfToken }),
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password, csrfToken: csrfData.csrfToken }),
                     credentials: 'include'
                 });
-
                 const result = await response.json();
-
                 if (response.ok) {
                     isLoggedIn = true;
                     document.getElementById('loginForm').style.display = 'none';
@@ -571,157 +603,430 @@
                 } else {
                     showLoginMessage(result.error || 'MailPro Nafij login failed', 'error');
                 }
-
             } catch (error) {
-                console.error('Login error:', error);
                 showLoginMessage('MailPro Nafij login error: ' + error.message, 'error');
             }
         }
 
-        /**
-         * Show login message
-         */
         function showLoginMessage(text, type = 'info') {
             const messageDiv = document.getElementById('loginMessage');
             messageDiv.className = `mailpro-status-message mailpro-status-${type}`;
             messageDiv.textContent = text;
             messageDiv.style.display = 'block';
-
-            setTimeout(() => {
-                messageDiv.style.display = 'none';
-            }, 5000);
+            setTimeout(() => { messageDiv.style.display = 'none'; }, 5000);
         }
 
-        /**
-         * Display message to user (success or error)
-         */
         function showMessage(text, type = 'success') {
             const messageDiv = document.getElementById('message');
             messageDiv.className = `mailpro-message mailpro-message-${type}`;
             messageDiv.textContent = text;
             messageDiv.style.display = 'block';
-
-            setTimeout(() => {
-                messageDiv.style.display = 'none';
-            }, 5000);
+            setTimeout(() => { messageDiv.style.display = 'none'; }, 5000);
         }
 
-        /**
-         * Format date for display
-         */
-        function formatDate(dateString) {
-            const date = new Date(dateString);
-            return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-        }
-
-        /**
-         * Load all accounts and populate sender dropdown
-         */
         async function loadAccounts() {
             if (!isLoggedIn) return;
-
             const tbody = document.getElementById('accountsTableBody');
-            tbody.innerHTML = '<tr><td colspan="5" class="mailpro-loading">Loading MailPro Nafij accounts...</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" class="mailpro-loading">Loading MailPro Nafij accounts...</td></tr>';
 
             try {
-                const response = await fetch('/accounts', {
-                    credentials: 'include'
-                });
-
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-                }
-
+                const response = await fetch('/accounts', { credentials: 'include' });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
                 allAccounts = data.accounts || [];
 
                 updateStats(allAccounts);
                 updateMonitoringStats();
                 populateSenderDropdown(allAccounts);
+                populateQuotaDropdown(allAccounts);
                 filteredAccounts = [...allAccounts];
 
                 if (allAccounts.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #64748b; padding: 2rem;">No accounts connected to MailPro Nafij</td></tr>';
-                    return;
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-secondary); padding: 2rem;">No accounts connected to MailPro Nafij</td></tr>';
+                } else {
+                    renderFilteredAccounts();
                 }
-
-                renderFilteredAccounts();
-
+                loadDashboardAnalytics();
             } catch (error) {
-                console.error('Error loading accounts:', error);
-                tbody.innerHTML = '<tr><td colspan="5" class="mailpro-error">Failed to load MailPro Nafij accounts. Check admin permissions.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" class="mailpro-error">Failed to load accounts. Check admin permissions.</td></tr>';
                 showMessage('Failed to load accounts: ' + error.message, 'error');
             }
         }
 
-        /**
-         * Populate sender email dropdown
-         */
         function populateSenderDropdown(accounts) {
             const dropdown = document.getElementById('sendFromEmail');
             const currentValue = dropdown.value;
-
             dropdown.innerHTML = '<option value="">-- Select an account --</option>' +
-                accounts.map(acc => `<option value="${acc.email}">${acc.email}</option>`).join('');
-
-            if (currentValue && accounts.find(acc => acc.email === currentValue)) {
+                accounts.map((acc) => `<option value="${escapeHtml(acc.email)}">${escapeHtml(acc.email)}</option>`).join('');
+            if (currentValue && accounts.some((acc) => acc.email === currentValue)) {
                 dropdown.value = currentValue;
             }
         }
 
-        /**
-         * Select account for viewing details and stats
-         */
-        async function selectAccountForDetails(email) {
-            currentSelectedAccount = email;
-            document.getElementById('sendFromEmail').value = email;
-
-            // Update detail section
-            const account = allAccounts.find(acc => acc.email === email);
-            if (account) {
-                document.getElementById('accountDetailsContainer').style.display = 'block';
-                document.getElementById('noAccountSelected').style.display = 'none';
-
-                // Show quota config
-                document.getElementById('quotaConfigContainer').style.display = 'block';
-                document.getElementById('noQuotaSelected').style.display = 'none';
-                document.getElementById('quotaEmail').value = email;
-
-                // Show selected account info
-                const selectedInfo = document.getElementById('selectedAccountInfo');
-                if (selectedInfo) {
-                    selectedInfo.style.display = 'flex';
-                    document.getElementById('selectedAccountEmail').textContent = email;
-                }
-
-                document.getElementById('detailEmail').textContent = account.email;
-                document.getElementById('detailStatus').textContent = account.isPremium ? 'Premium (Locked)' : 'Public (Unlocked)';
-                document.getElementById('detailCreated').textContent = formatDate(account.createdAt);
-
-                // Update throttle status
-                updateThrottleStatus(account);
-
-                // Load sending stats
-                loadSendingStats();
+        function populateQuotaDropdown(accounts) {
+            const dropdown = document.getElementById('quotaEmail');
+            const currentValue = dropdown.value;
+            dropdown.innerHTML = '<option value="">-- Select an account --</option>' +
+                accounts.map((acc) => `<option value="${escapeHtml(acc.email)}">${escapeHtml(acc.email)}</option>`).join('');
+            if (currentValue && accounts.some((acc) => acc.email === currentValue)) {
+                dropdown.value = currentValue;
             }
         }
 
-        /**
-         * Update throttle status for selected account
-         */
+        function updateStats(accounts) {
+            const total = accounts.length;
+            const premium = accounts.filter((acc) => acc.isPremium).length;
+            document.getElementById('totalAccounts').textContent = total;
+            document.getElementById('premiumAccounts').textContent = premium;
+            document.getElementById('publicAccounts').textContent = total - premium;
+        }
+
+        function updateMonitoringStats() {
+            const lockedAccounts = allAccounts.filter((a) => a.lock?.isLocked).length;
+            const expiringAccounts = allAccounts.filter((a) => {
+                if (!a.lock?.isLocked || !a.lock?.expiry) return false;
+                const cls = getExpiryStatusClass(a.lock.expiry);
+                return cls === 'expired' || cls === 'expiring';
+            }).length;
+            const quotaAccounts = allAccounts.filter((a) => a.quotaConfig?.dailyLimit || a.quotaConfig?.monthlyLimit).length;
+
+            document.getElementById('lockedAccountsCount').textContent = lockedAccounts;
+            document.getElementById('expiringAccountsCount').textContent = expiringAccounts;
+            document.getElementById('quotaAccountsCount').textContent = quotaAccounts;
+        }
+
+        async function loadDashboardAnalytics() {
+            try {
+                const response = await fetch('/admin/dashboard/analytics', { credentials: 'include' });
+                if (!response.ok) return;
+                const data = await response.json();
+                document.getElementById('analyticsEmails24h').textContent = data.activity?.emailsLast24h ?? 0;
+                document.getElementById('analyticsSuccessRate').textContent = `${data.activity?.successRate ?? 100}%`;
+                renderHourlyHeatmap(data.hourlyStats || {});
+            } catch (error) {
+                console.error('Error loading analytics:', error);
+            }
+        }
+
+        function renderHourlyHeatmap(hourlyStats) {
+            const grid = document.getElementById('hourlyHeatmapGrid');
+            const summary = document.getElementById('heatmapSummaryText');
+            const counts = [];
+            for (let h = 0; h < 24; h++) counts.push(hourlyStats[h] || 0);
+            const maxVal = Math.max(1, ...counts);
+            const totalToday = counts.reduce((a, b) => a + b, 0);
+            summary.textContent = `${totalToday} email(s) sent today across 24 hours`;
+
+            grid.innerHTML = counts.map((count, hour) => {
+                const pct = Math.max(6, Math.round((count / maxVal) * 100));
+                const opacity = count === 0 ? 0.25 : Math.min(1, 0.45 + (count / maxVal) * 0.55);
+                return `<div class="mailpro-heatmap-col" title="${String(hour).padStart(2, '0')}:00 — ${count} email(s)">
+                    <div class="mailpro-heatmap-bar" style="height: ${pct}%; opacity: ${opacity};"></div>
+                    <span class="mailpro-heatmap-label">${hour % 3 === 0 ? String(hour).padStart(2, '0') : ''}</span>
+                </div>`;
+            }).join('');
+        }
+
+        async function runExpiryCheck() {
+            try {
+                const res = await fetch('/admin/accounts/expiry-check', { credentials: 'include' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Expiry check failed');
+                showMessage(`Checked expired locks: ${data.autoUnlockPerformed} account(s) auto-unlocked.`, 'success');
+                loadAccounts();
+            } catch (err) {
+                showMessage(err.message, 'error');
+            }
+        }
+
+        async function verifyTokenHealth(email) {
+            tokenHealthMap[email] = { status: 'checking' };
+            renderFilteredAccounts();
+            try {
+                const res = await fetch(`/admin/account/${encodeURIComponent(email)}/verify-token`, {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+                const data = await res.json();
+                tokenHealthMap[email] = data.healthy
+                    ? { status: 'healthy', label: `Healthy (${data.messagesTotal} msgs)` }
+                    : { status: 'revoked', label: 'Revoked / Error', error: data.error };
+                renderFilteredAccounts();
+                if (window.MailProToast) {
+                    window.MailProToast.show(`${email}: ${tokenHealthMap[email].label}`, data.healthy ? 'success' : 'error');
+                }
+            } catch (err) {
+                tokenHealthMap[email] = { status: 'revoked', label: 'Check failed' };
+                renderFilteredAccounts();
+            }
+        }
+
+        function updateBulkBar() {
+            const bar = document.getElementById('bulkActionBar');
+            const label = document.getElementById('bulkSelectedCount');
+            if (selectedAdminEmails.size > 0) {
+                bar.style.display = 'flex';
+                label.textContent = `${selectedAdminEmails.size} account(s) selected`;
+            } else {
+                bar.style.display = 'none';
+            }
+        }
+
+        function clearAdminSelection() {
+            selectedAdminEmails.clear();
+            const selectAll = document.getElementById('adminSelectAll');
+            if (selectAll) selectAll.checked = false;
+            updateBulkBar();
+            renderFilteredAccounts();
+        }
+
+        function openLockModal(email) {
+            const body = `
+                <div class="mailpro-form-section">
+                    <p style="margin:0;">Restricting <strong>${escapeHtml(email)}</strong> to owner &amp; admin only.</p>
+                    <div>
+                        <div class="mailpro-label">Reason Presets:</div>
+                        <div class="mailpro-preset-chips">
+                            <button type="button" class="mailpro-preset-chip" data-reason="Private VIP account">Private VIP</button>
+                            <button type="button" class="mailpro-preset-chip" data-reason="Abuse / spam prevention">Abuse / Spam</button>
+                            <button type="button" class="mailpro-preset-chip" data-reason="Temporary maintenance">Maintenance</button>
+                            <button type="button" class="mailpro-preset-chip" data-reason="Security review">Security Review</button>
+                        </div>
+                    </div>
+                    <div class="mailpro-form-group">
+                        <label for="modalLockReason" class="mailpro-label">Lock Reason: *</label>
+                        <input type="text" id="modalLockReason" class="mailpro-form-control" placeholder="Enter lock reason..." maxlength="255">
+                    </div>
+                    <div>
+                        <div class="mailpro-label">Quick Expiry:</div>
+                        <div class="mailpro-preset-chips">
+                            <button type="button" class="mailpro-preset-chip" data-hours="1">1 Hour</button>
+                            <button type="button" class="mailpro-preset-chip" data-hours="24">24 Hours</button>
+                            <button type="button" class="mailpro-preset-chip" data-hours="168">7 Days</button>
+                            <button type="button" class="mailpro-preset-chip" data-hours="720">30 Days</button>
+                            <button type="button" class="mailpro-preset-chip" data-hours="">No Expiry</button>
+                        </div>
+                    </div>
+                    <div class="mailpro-form-group">
+                        <label for="modalLockExpiry" class="mailpro-label">Custom Expiry (optional):</label>
+                        <input type="datetime-local" id="modalLockExpiry" class="mailpro-form-control">
+                    </div>
+                </div>
+            `;
+            const footer = `
+                <button type="button" class="mailpro-btn mailpro-btn-secondary" onclick="closeAdminModal()">Cancel</button>
+                <button type="button" class="mailpro-btn mailpro-btn-danger" id="confirmLockBtn">Confirm Lock</button>
+            `;
+            openAdminModal(`Lock Account`, body, footer);
+
+            document.querySelectorAll('#adminModalBody [data-reason]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    document.getElementById('modalLockReason').value = btn.dataset.reason;
+                });
+            });
+            document.querySelectorAll('#adminModalBody [data-hours]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const hrs = btn.dataset.hours;
+                    const input = document.getElementById('modalLockExpiry');
+                    if (!hrs) {
+                        input.value = '';
+                    } else {
+                        const dt = new Date(Date.now() + parseInt(hrs, 10) * 3600000);
+                        dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
+                        input.value = dt.toISOString().slice(0, 16);
+                    }
+                });
+            });
+
+            document.getElementById('confirmLockBtn').addEventListener('click', async () => {
+                const reason = document.getElementById('modalLockReason').value.trim();
+                const expiryVal = document.getElementById('modalLockExpiry').value;
+                if (!reason) {
+                    showMessage('Lock reason cannot be empty', 'error');
+                    return;
+                }
+                const payload = { reason };
+                if (expiryVal) payload.expiry = new Date(expiryVal).toISOString();
+
+                try {
+                    const res = await fetch(`/admin/lock/${encodeURIComponent(email)}`, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Lock failed');
+                    closeAdminModal();
+                    showMessage(`Account "${email}" locked — ${reason}`, 'success');
+                    loadAccounts();
+                } catch (err) {
+                    showMessage(err.message, 'error');
+                }
+            });
+            setTimeout(() => document.getElementById('modalLockReason').focus(), 20);
+        }
+
+        function openUnlockModal(email) {
+            const body = `
+                <div class="mailpro-form-section">
+                    <p style="margin:0;">Make <strong>${escapeHtml(email)}</strong> public again?</p>
+                    <div class="mailpro-form-group">
+                        <label for="modalUnlockReason" class="mailpro-label">Unlock Reason (optional):</label>
+                        <input type="text" id="modalUnlockReason" class="mailpro-form-control" placeholder="e.g. Review completed">
+                    </div>
+                </div>
+            `;
+            const footer = `
+                <button type="button" class="mailpro-btn mailpro-btn-secondary" onclick="closeAdminModal()">Cancel</button>
+                <button type="button" class="mailpro-btn mailpro-btn-success" id="confirmUnlockBtn">Confirm Unlock</button>
+            `;
+            openAdminModal(`Unlock Account`, body, footer);
+
+            document.getElementById('confirmUnlockBtn').addEventListener('click', async () => {
+                const reason = document.getElementById('modalUnlockReason').value.trim() || 'Admin unlocked';
+                try {
+                    const res = await fetch(`/admin/unlock/${encodeURIComponent(email)}`, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ reason })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Unlock failed');
+                    closeAdminModal();
+                    showMessage(`Account "${email}" unlocked`, 'success');
+                    loadAccounts();
+                } catch (err) {
+                    showMessage(err.message, 'error');
+                }
+            });
+            setTimeout(() => document.getElementById('modalUnlockReason').focus(), 20);
+        }
+
+        function openBulkModal(action) {
+            const emails = Array.from(selectedAdminEmails);
+            if (!emails.length) return;
+            const body = `
+                <div class="mailpro-form-section">
+                    <p style="margin:0;">Apply bulk <strong>${escapeHtml(action.toUpperCase())}</strong> to <strong>${emails.length}</strong> account(s):</p>
+                    <div style="font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-secondary);">${emails.map(escapeHtml).join(', ')}</div>
+                    <div class="mailpro-form-group">
+                        <label for="modalBulkReason" class="mailpro-label">Reason ${action === 'lock' ? '*' : '(optional)'}:</label>
+                        <input type="text" id="modalBulkReason" class="mailpro-form-control" placeholder="Enter reason for bulk ${action}">
+                    </div>
+                </div>
+            `;
+            const footer = `
+                <button type="button" class="mailpro-btn mailpro-btn-secondary" onclick="closeAdminModal()">Cancel</button>
+                <button type="button" class="mailpro-btn ${action === 'lock' ? 'mailpro-btn-danger' : 'mailpro-btn-success'}" id="confirmBulkBtn">Execute Bulk ${action === 'lock' ? 'Lock' : 'Unlock'}</button>
+            `;
+            openAdminModal(`Bulk ${action === 'lock' ? 'Lock' : 'Unlock'}`, body, footer);
+
+            document.getElementById('confirmBulkBtn').addEventListener('click', async () => {
+                const reason = document.getElementById('modalBulkReason').value.trim();
+                if (action === 'lock' && !reason) {
+                    showMessage('Lock reason is required for bulk lock', 'error');
+                    return;
+                }
+                try {
+                    const res = await fetch('/admin/bulk-action', {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action, emails, reason: reason || 'Bulk admin operation' })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Bulk action failed');
+                    closeAdminModal();
+                    clearAdminSelection();
+                    showMessage(`Bulk ${action}: ${data.summary.successful} succeeded, ${data.summary.failed} failed`, 'success');
+                    loadAccounts();
+                } catch (err) {
+                    showMessage(err.message, 'error');
+                }
+            });
+        }
+
+        async function viewLockHistory(email) {
+            try {
+                const response = await fetch(`/admin/lock-history/${encodeURIComponent(email)}`, { credentials: 'include' });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json();
+                const lockStatus = data.currentLockStatus;
+                const history = data.unlockHistory || [];
+
+                const currentHtml = lockStatus.isLocked
+                    ? `<div class="mailpro-intel-strip">
+                        <div><strong>Current Status:</strong> LOCKED</div>
+                        <div><strong>Reason:</strong> ${escapeHtml(lockStatus.reason || '-')}</div>
+                        <div><strong>Actor:</strong> ${escapeHtml(lockStatus.actor || '-')}</div>
+                        <div><strong>Timestamp:</strong> ${formatDate(lockStatus.timestamp)}</div>
+                        ${lockStatus.expiry ? `<div><strong>Expires:</strong> ${formatDate(lockStatus.expiry)}</div>` : ''}
+                    </div>`
+                    : `<div class="mailpro-intel-strip"><strong>Current Status:</strong> UNLOCKED (Public)</div>`;
+
+                const historyHtml = history.length === 0
+                    ? '<p style="color: var(--text-secondary);">No unlock history recorded yet.</p>'
+                    : history.map((entry, idx) => `
+                        <div class="mailpro-detail-item" style="margin-bottom: 0.65rem;">
+                            <div class="mailpro-detail-label">#${idx + 1} • ${formatDate(entry.unlockedAt)}</div>
+                            <div class="mailpro-detail-value" style="font-size: var(--fs-sm);">By: ${escapeHtml(entry.unlockedBy)} — ${escapeHtml(entry.reason)}</div>
+                        </div>
+                    `).join('');
+
+                openAdminModal(
+                    `Lock History: ${email}`,
+                    `${currentHtml}<h4 style="margin: 1rem 0 0.5rem;">Unlock History</h4>${historyHtml}`,
+                    `<button type="button" class="mailpro-btn mailpro-btn-primary" onclick="closeAdminModal()">Close</button>`
+                );
+            } catch (error) {
+                showMessage('Failed to load lock history: ' + error.message, 'error');
+            }
+        }
+
+        function selectAccountForDetails(email) {
+            currentSelectedAccount = email;
+            document.getElementById('sendFromEmail').value = email;
+            const account = allAccounts.find((acc) => acc.email === email);
+            if (!account) return;
+
+            document.getElementById('accountDetailsContainer').style.display = 'block';
+            document.getElementById('noAccountSelected').style.display = 'none';
+            document.getElementById('quotaConfigContainer').style.display = 'block';
+            document.getElementById('noQuotaSelected').style.display = 'none';
+            document.getElementById('quotaEmail').value = email;
+
+            const selectedInfo = document.getElementById('selectedAccountInfo');
+            if (selectedInfo) {
+                selectedInfo.style.display = 'flex';
+                document.getElementById('selectedAccountEmail').textContent = email;
+            }
+
+            document.getElementById('detailEmail').textContent = account.email;
+            document.getElementById('detailStatus').textContent = account.isPremium ? 'Premium (Locked)' : 'Public (Unlocked)';
+            document.getElementById('detailCreated').textContent = formatDate(account.createdAt);
+
+            const q = account.quotaConfig || {};
+            const dayUsed = q.currentDayCount || 0;
+            const dayLimit = q.dailyLimit;
+            document.getElementById('detailDailyQuota').textContent = dayLimit ? `${dayUsed} / ${dayLimit} today` : `${dayUsed} today (Unlimited)`;
+            const pct = dayLimit ? Math.min(100, Math.round((dayUsed / dayLimit) * 100)) : 0;
+            document.getElementById('detailDailyQuotaBar').style.width = `${pct}%`;
+
+            updateThrottleStatus(account);
+            loadSendingStats();
+        }
+
         function updateThrottleStatus(account) {
             const lastSendElement = document.getElementById('detailLastSend');
             const throttleElement = document.getElementById('detailThrottleStatus');
-
             if (account.lastSentEmail) {
-                const lastSendTime = new Date(account.lastSentEmail);
                 lastSendElement.textContent = formatDate(account.lastSentEmail);
-
-                const timeSinceLastEmail = Date.now() - lastSendTime.getTime();
-                const secondsRemaining = Math.max(0, Math.ceil((RATE_LIMIT_INTERVAL - timeSinceLastEmail) / 1000));
-
-                if (secondsRemaining > 0) {
-                    throttleElement.textContent = `Throttled (${secondsRemaining}s remaining)`;
+                const timeSince = Date.now() - new Date(account.lastSentEmail).getTime();
+                const rem = Math.max(0, Math.ceil((RATE_LIMIT_INTERVAL - timeSince) / 1000));
+                if (rem > 0) {
+                    throttleElement.textContent = `Throttled (${rem}s remaining)`;
                     throttleElement.style.color = '#ef4444';
                 } else {
                     throttleElement.textContent = 'Ready to send';
@@ -734,9 +1039,6 @@
             }
         }
 
-        /**
-         * Send test email
-         */
         async function sendTestEmail() {
             const email = document.getElementById('sendFromEmail').value;
             const to = document.getElementById('sendToEmail').value;
@@ -746,360 +1048,101 @@
             const body = document.getElementById('sendMessage').value;
             const isHtml = document.getElementById('sendIsHtml').checked;
 
-            const feedback = document.getElementById('sendFeedback');
-
-            // Validation
-            if (!email) {
-                showSendFeedback('Please select a sender account', 'error');
+            if (!email || !to || !subject || !body) {
+                showSendFeedback('Please fill in sender, recipient, subject, and message', 'error');
                 return;
             }
-            if (!to) {
-                showSendFeedback('Please enter a recipient email', 'error');
-                return;
-            }
-            if (!subject) {
-                showSendFeedback('Please enter an email subject', 'error');
-                return;
-            }
-            if (!body) {
-                showSendFeedback('Please enter an email message', 'error');
-                return;
-            }
-
-            // Set loading state
             const sendBtn = document.getElementById('sendEmailBtn');
-            const originalText = sendBtn.textContent;
-            sendBtn.textContent = 'Sending...';
             sendBtn.disabled = true;
-
             try {
                 const response = await fetch('/send', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        email,
-                        to,
-                        cc: cc || undefined,
-                        bcc: bcc || undefined,
-                        subject,
-                        body,
-                        isHtml
-                    }),
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, to, cc: cc || undefined, bcc: bcc || undefined, subject, body, isHtml }),
                     credentials: 'include'
                 });
-
                 const result = await response.json();
-
-                if (response.ok) {
-                    alert(`Success! Email sent successfully to ${result.recipients} recipient(s).`);
-                    showSendFeedback(`Email sent successfully to ${result.recipients} recipient(s)!`, 'success');
-                    clearSendForm();
-
-                    // Refresh stats after 1 second
-                    setTimeout(() => {
-                        selectAccountForDetails(email);
-                        loadAccounts();
-                    }, 1000);
-                } else {
-                    showSendFeedback(result.error || 'Failed to send email', 'error');
-                }
+                if (!response.ok) throw new Error(result.error || 'Failed to send email');
+                showSendFeedback(`Email sent successfully to ${result.recipients} recipient(s)!`, 'success');
+                if (window.MailProToast) window.MailProToast.show('Test email sent!', 'success');
+                clearSendForm();
+                setTimeout(() => {
+                    loadAccounts();
+                    selectAccountForDetails(email);
+                }, 800);
             } catch (error) {
-                console.error('Send email error:', error);
-                showSendFeedback('Error sending email: ' + error.message, 'error');
+                showSendFeedback(error.message, 'error');
             } finally {
-                sendBtn.textContent = originalText;
                 sendBtn.disabled = false;
             }
         }
 
-        /**
-         * Clear send form
-         */
         function clearSendForm() {
-            document.getElementById('sendToEmail').value = '';
-            document.getElementById('sendCcEmail').value = '';
-            document.getElementById('sendBccEmail').value = '';
-            document.getElementById('sendSubject').value = '';
-            document.getElementById('sendMessage').value = '';
+            ['sendToEmail', 'sendCcEmail', 'sendBccEmail', 'sendSubject', 'sendMessage'].forEach((id) => {
+                document.getElementById(id).value = '';
+            });
             document.getElementById('sendIsHtml').checked = false;
-            document.getElementById('sendFeedback').style.display = 'none';
         }
 
-        /**
-         * Show send feedback
-         */
         function showSendFeedback(text, type = 'success') {
             const feedbackDiv = document.getElementById('sendFeedback');
             feedbackDiv.className = `mailpro-message mailpro-message-${type}`;
             feedbackDiv.textContent = text;
             feedbackDiv.style.display = 'block';
-
-            if (type === 'success') {
-                setTimeout(() => {
-                    feedbackDiv.style.display = 'none';
-                }, 5000);
-            }
+            if (type === 'success') setTimeout(() => { feedbackDiv.style.display = 'none'; }, 5000);
         }
 
-        /**
-         * Load sending statistics for selected account
-         */
         async function loadSendingStats() {
-            if (!currentSelectedAccount) {
-                return;
-            }
-
+            if (!currentSelectedAccount) return;
             try {
-                const response = await fetch(`/sending-activity/${encodeURIComponent(currentSelectedAccount)}`, {
-                    credentials: 'include'
-                });
-
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                }
-
+                const response = await fetch(`/sending-activity/${encodeURIComponent(currentSelectedAccount)}`, { credentials: 'include' });
+                if (!response.ok) return;
                 const data = await response.json();
                 const activity = data.recentActivity || [];
-
-                // Update summary
-                const successfulCount = activity.filter(a => a.status === 'success').length;
-                const failedCount = activity.filter(a => a.status === 'failed').length;
+                const successful = activity.filter((a) => a.status === 'success');
+                const failed = activity.filter((a) => a.status === 'failed');
 
                 document.getElementById('totalSentCount').textContent = data.totalSent || 0;
-                document.getElementById('successfulCount').textContent = successfulCount;
-                document.getElementById('failedCount').textContent = failedCount;
+                document.getElementById('successfulCount').textContent = successful.length;
+                document.getElementById('failedCount').textContent = failed.length;
+                document.getElementById('lastSendTime').textContent = activity.length ? formatDate(activity[0].timestamp) : '-';
 
-                if (activity.length > 0) {
-                    const lastSend = activity[0];
-                    document.getElementById('lastSendTime').textContent = formatDate(lastSend.timestamp);
-                }
+                document.getElementById('recentSendsBody').innerHTML = successful.length === 0
+                    ? '<tr><td colspan="4" style="text-align: center; color: var(--text-secondary); padding: 1rem;">No successful sends yet</td></tr>'
+                    : successful.map((s) => `<tr>
+                        <td class="mailpro-date">${formatDate(s.timestamp)}</td>
+                        <td>${escapeHtml(s.recipientEmail)}</td>
+                        <td>${escapeHtml(s.subject)}</td>
+                        <td style="text-align: center;">${s.totalRecipients || 1}</td>
+                    </tr>`).join('');
 
-                // Populate recent sends
-                const recentBody = document.getElementById('recentSendsBody');
-                const successful = activity.filter(a => a.status === 'success');
-
-                if (successful.length === 0) {
-                    recentBody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #64748b; padding: 1rem;">No successful sends yet</td></tr>';
-                } else {
-                    recentBody.innerHTML = successful.map(send => `
-                        <tr>
-                            <td class="mailpro-date">${formatDate(send.timestamp)}</td>
-                            <td>${send.recipientEmail}</td>
-                            <td>${send.subject}</td>
-                            <td style="text-align: center;">${send.totalRecipients || 1}</td>
-                        </tr>
-                    `).join('');
-                }
-
-                // Populate failed sends
-                const failedBody = document.getElementById('failedSendsBody');
-                const failed = activity.filter(a => a.status === 'failed');
-
-                if (failed.length === 0) {
-                    failedBody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #64748b; padding: 1rem;">No failed sends</td></tr>';
-                } else {
-                    failedBody.innerHTML = failed.map(send => `
-                        <tr>
-                            <td class="mailpro-date">${formatDate(send.timestamp)}</td>
-                            <td>${send.recipientEmail}</td>
-                            <td>${send.subject}</td>
-                            <td style="color: #ef4444;">${send.errorMessage || 'Unknown error'}</td>
-                        </tr>
-                    `).join('');
-                }
-
+                document.getElementById('failedSendsBody').innerHTML = failed.length === 0
+                    ? '<tr><td colspan="4" style="text-align: center; color: var(--text-secondary); padding: 1rem;">No failed sends</td></tr>'
+                    : failed.map((s) => `<tr>
+                        <td class="mailpro-date">${formatDate(s.timestamp)}</td>
+                        <td>${escapeHtml(s.recipientEmail)}</td>
+                        <td>${escapeHtml(s.subject)}</td>
+                        <td style="color: #ef4444;">${escapeHtml(s.errorMessage || 'Unknown error')}</td>
+                    </tr>`).join('');
             } catch (error) {
                 console.error('Error loading sending stats:', error);
             }
         }
 
-        /**
-         * Switch statistics tab
-         */
         function switchStatsTab(tabName) {
-            // Hide all tabs
-            document.getElementById('recentSendsTab').style.display = 'none';
-            document.getElementById('failedSendsTab').style.display = 'none';
-            document.getElementById('summaryTab').style.display = 'none';
-
-            // Remove active class from all tabs
-            document.querySelectorAll('.mailpro-tab-btn').forEach(btn => {
-                btn.classList.remove('mailpro-tab-active');
-            });
-
-            // Show selected tab
-            if (tabName === 'recent') {
-                document.getElementById('recentSendsTab').style.display = 'block';
-                document.querySelectorAll('.mailpro-tab-btn')[0].classList.add('mailpro-tab-active');
-            } else if (tabName === 'failed') {
-                document.getElementById('failedSendsTab').style.display = 'block';
-                document.querySelectorAll('.mailpro-tab-btn')[1].classList.add('mailpro-tab-active');
-            } else if (tabName === 'summary') {
-                document.getElementById('summaryTab').style.display = 'block';
-                document.querySelectorAll('.mailpro-tab-btn')[2].classList.add('mailpro-tab-active');
-            }
+            document.getElementById('recentSendsTab').style.display = tabName === 'recent' ? 'block' : 'none';
+            document.getElementById('failedSendsTab').style.display = tabName === 'failed' ? 'block' : 'none';
+            document.getElementById('summaryTab').style.display = tabName === 'summary' ? 'block' : 'none';
+            const btns = document.querySelectorAll('.mailpro-tab-btn');
+            btns.forEach((btn) => btn.classList.remove('mailpro-tab-active'));
+            const idx = tabName === 'recent' ? 0 : tabName === 'failed' ? 1 : 2;
+            if (btns[idx]) btns[idx].classList.add('mailpro-tab-active');
         }
 
-        /**
-         * View lock history for an account
-         */
-        async function viewLockHistory(email) {
-            try {
-                const response = await fetch(`/admin/lock-history/${encodeURIComponent(email)}`, {
-                    credentials: 'include'
-                });
-
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                }
-
-                const data = await response.json();
-                const lockStatus = data.currentLockStatus;
-                const history = data.unlockHistory || [];
-
-                let historyText = `Lock History for: ${email}\n`;
-                historyText += `==================\n`;
-
-                if (lockStatus.isLocked) {
-                    historyText += `Current Status: LOCKED\n`;
-                    historyText += `Reason: ${lockStatus.reason}\n`;
-                    historyText += `Locked by: ${lockStatus.actor}\n`;
-                    historyText += `Locked at: ${formatDate(lockStatus.timestamp)}\n`;
-                    if (lockStatus.expiry) {
-                        historyText += `Expires: ${formatDate(lockStatus.expiry)}\n`;
-                    }
-                } else {
-                    historyText += `Current Status: UNLOCKED\n`;
-                }
-
-                historyText += `\nUnlock History:\n`;
-                if (history.length === 0) {
-                    historyText += `- No unlock history\n`;
-                } else {
-                    history.forEach((entry, index) => {
-                        historyText += `\n${index + 1}. Unlocked at: ${formatDate(entry.unlockedAt)}\n`;
-                        historyText += `   By: ${entry.unlockedBy}\n`;
-                        historyText += `   Reason: ${entry.reason}\n`;
-                    });
-                }
-
-                alert(historyText);
-
-            } catch (error) {
-                console.error('Error loading lock history:', error);
-                showMessage('Failed to load lock history: ' + error.message, 'error');
-            }
-        }
-
-        /**
-         * Update statistics display
-         */
-        function updateStats(accounts) {
-            const total = accounts.length;
-            const premium = accounts.filter(acc => acc.isPremium).length;
-            const pub = total - premium;
-
-            document.getElementById('totalAccounts').textContent = total;
-            document.getElementById('premiumAccounts').textContent = premium;
-            document.getElementById('publicAccounts').textContent = pub;
-        }
-
-        /**
-         * Lock account (make it premium) with reason and optional expiry
-         */
-        async function lockAccount(email) {
-            const reason = prompt(`Enter reason for locking account "${email}":`);
-            if (reason === null) {
-                return;
-            }
-
-            if (!reason.trim()) {
-                showMessage('Lock reason cannot be empty', 'error');
-                return;
-            }
-
-            const expiry = prompt(`Enter expiry date (YYYY-MM-DD) or leave blank for no expiry:`);
-            const lockData = { reason: reason.trim() };
-            if (expiry && expiry.trim()) {
-                lockData.expiry = expiry;
-            }
-
-            try {
-                const response = await fetch(`/admin/lock/${encodeURIComponent(email)}`, {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(lockData)
-                });
-
-                const result = await response.json();
-
-                if (response.ok) {
-                    showMessage(`Account "${email}" locked in MailPro Nafij - Reason: ${reason}`, 'success');
-                    loadAccounts();
-                } else {
-                    throw new Error(result.error || 'Lock operation failed');
-                }
-
-            } catch (error) {
-                console.error('Error locking account:', error);
-                showMessage('Failed to lock account: ' + error.message, 'error');
-            }
-        }
-
-        /**
-         * Unlock account (make it public) with reason
-         */
-        async function unlockAccount(email) {
-            const reason = prompt(`Enter reason for unlocking account "${email}":`);
-            if (reason === null) {
-                return;
-            }
-
-            try {
-                const response = await fetch(`/admin/unlock/${encodeURIComponent(email)}`, {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ reason: reason || 'No reason provided' })
-                });
-
-                const result = await response.json();
-
-                if (response.ok) {
-                    showMessage(`Account "${email}" unlocked in MailPro Nafij`, 'success');
-                    loadAccounts();
-                } else {
-                    throw new Error(result.error || 'Unlock operation failed');
-                }
-
-            } catch (error) {
-                console.error('Error unlocking account:', error);
-                showMessage('Failed to unlock account: ' + error.message, 'error');
-            }
-        }
-
-        // Event listeners
-        document.getElementById('adminPassword').addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                adminLogin();
-            }
-        });
-
-        /**
-         * Load audit log
-         */
         async function loadAuditLog() {
             const email = document.getElementById('auditFilterEmail').value;
             const action = document.getElementById('auditFilterAction').value;
             const limit = document.getElementById('auditLimit').value;
-
             const params = new URLSearchParams();
             if (email) params.append('email', email);
             if (action) params.append('action', action);
@@ -1109,162 +1152,83 @@
             tbody.innerHTML = '<tr><td colspan="6" class="mailpro-loading">Loading audit log...</td></tr>';
 
             try {
-                const response = await fetch(`/admin/audit-log?${params.toString()}`, {
-                    credentials: 'include'
-                });
-
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                }
-
+                const response = await fetch(`/admin/audit-log?${params.toString()}`, { credentials: 'include' });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
                 const logs = data.auditLog || [];
-
                 if (logs.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #64748b; padding: 1rem;">No audit log entries found</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 1rem;">No audit log entries found</td></tr>';
                     return;
                 }
-
-                tbody.innerHTML = logs.map(log => `
+                tbody.innerHTML = logs.map((log) => `
                     <tr>
                         <td class="mailpro-date">${formatDate(log.timestamp)}</td>
-                        <td class="mailpro-email">${log.email}</td>
-                        <td>
-                            <span class="mailpro-status mailpro-status-${getActionStatusClass(log.action)}">
-                                ${formatActionName(log.action)}
-                            </span>
-                        </td>
-                        <td>${log.admin || 'system'}</td>
-                        <td style="font-size: 0.875rem;">${log.details || '-'}</td>
-                        <td>
-                            <span style="color: ${log.status === 'success' ? '#10b981' : '#ef4444'};">
-                                ${log.status === 'success' ? '✓' : '✗'} ${log.status}
-                            </span>
-                        </td>
+                        <td class="mailpro-email">${escapeHtml(log.email)}</td>
+                        <td><span class="mailpro-status mailpro-status-${getActionStatusClass(log.action)}">${escapeHtml(formatActionName(log.action))}</span></td>
+                        <td>${escapeHtml(log.admin || 'system')}</td>
+                        <td style="font-size: 0.875rem;">${escapeHtml(log.details || '-')}</td>
+                        <td><span style="color: ${log.status === 'success' ? '#10b981' : '#ef4444'};">${log.status === 'success' ? 'OK' : 'FAIL'}</span></td>
                     </tr>
                 `).join('');
-
             } catch (error) {
-                console.error('Error loading audit log:', error);
-                tbody.innerHTML = '<tr><td colspan="6" class="mailpro-error">Failed to load audit log: ' + error.message + '</td></tr>';
+                tbody.innerHTML = `<tr><td colspan="6" class="mailpro-error">Failed to load audit log: ${escapeHtml(error.message)}</td></tr>`;
             }
         }
 
-        /**
-         * Get action status class for styling
-         */
         function getActionStatusClass(action) {
-            if (action.includes('lock')) return 'danger';
+            if (action.includes('lock') && !action.includes('unlock')) return 'danger';
             if (action.includes('unlock')) return 'success';
             if (action.includes('quota')) return 'warning';
             if (action.includes('bulk')) return 'info';
             return 'default';
         }
 
-        /**
-         * Format action name for display
-         */
         function formatActionName(action) {
-            return action.replace(/_/g, ' ').toUpperCase();
+            return String(action || '').replace(/_/g, ' ').toUpperCase();
         }
 
-        /**
-         * Get expiry status class for styling
-         */
         function getExpiryStatusClass(expiry) {
             if (!expiry) return 'none';
-            const now = new Date();
-            const expiryDate = new Date(expiry);
-            const hoursUntilExpiry = (expiryDate - now) / (1000 * 60 * 60);
-
-            if (hoursUntilExpiry < 0) return 'expired';
-            if (hoursUntilExpiry < 24) return 'expiring';
+            const hours = (new Date(expiry) - new Date()) / (1000 * 60 * 60);
+            if (hours < 0) return 'expired';
+            if (hours < 24) return 'expiring';
             return 'active';
         }
 
-        /**
-         * Get expiry status text for display
-         */
-        function getExpiryStatusText(expiry, isLocked) {
-            if (!isLocked || !expiry) return '-';
-            const now = new Date();
-            const expiryDate = new Date(expiry);
-
-            if (expiryDate < now) return 'Expired';
-
-            const hoursUntilExpiry = (expiryDate - now) / (1000 * 60 * 60);
-            if (hoursUntilExpiry < 24) {
-                return `Expires in ${Math.round(hoursUntilExpiry)}h`;
-            }
-
-            const daysUntilExpiry = Math.round(hoursUntilExpiry / 24);
-            return `Expires in ${daysUntilExpiry}d`;
-        }
-
-        /**
-         * Toggle filters panel visibility
-         */
         function toggleFiltersPanel() {
             const panel = document.getElementById('filtersPanel');
             const btn = document.getElementById('toggleFiltersBtn');
             const isHidden = panel.style.display === 'none';
-
             panel.style.display = isHidden ? 'block' : 'none';
             btn.textContent = isHidden ? 'Hide Filters' : 'Show Filters';
         }
 
-        /**
-         * Apply filters to accounts list
-         */
         function applyFilters() {
             const email = document.getElementById('filterEmail').value.toLowerCase();
             const lockStatus = document.getElementById('filterLockStatus').value;
             const accountStatus = document.getElementById('filterAccountStatus').value;
             const expiryStatus = document.getElementById('filterExpiryStatus').value;
-
             currentFilters = { email, lockStatus, accountStatus, expiryStatus };
 
-            filteredAccounts = allAccounts.filter(account => {
-                // Email filter
-                if (email && !account.email.includes(email)) {
-                    return false;
-                }
-
-                // Lock status filter
-                if (lockStatus === 'locked' && !account.lock?.isLocked) {
-                    return false;
-                }
-                if (lockStatus === 'unlocked' && account.lock?.isLocked) {
-                    return false;
-                }
-
-                // Account status filter
-                if (accountStatus === 'premium' && !account.isPremium) {
-                    return false;
-                }
-                if (accountStatus === 'public' && account.isPremium) {
-                    return false;
-                }
-
-                // Expiry status filter
+            filteredAccounts = allAccounts.filter((account) => {
+                if (email && !account.email.includes(email)) return false;
+                if (lockStatus === 'locked' && !account.lock?.isLocked) return false;
+                if (lockStatus === 'unlocked' && account.lock?.isLocked) return false;
+                if (accountStatus === 'premium' && !account.isPremium) return false;
+                if (accountStatus === 'public' && account.isPremium) return false;
                 if (expiryStatus) {
-                    const expiryClass = getExpiryStatusClass(account.lock?.expiry);
-                    if (expiryStatus === 'expired' && expiryClass !== 'expired') return false;
-                    if (expiryStatus === 'expiring-soon' && expiryClass !== 'expiring') return false;
-                    if (expiryStatus === 'active' && expiryClass !== 'active') return false;
+                    const cls = getExpiryStatusClass(account.lock?.expiry);
+                    if (expiryStatus === 'expired' && cls !== 'expired') return false;
+                    if (expiryStatus === 'expiring-soon' && cls !== 'expiring') return false;
+                    if (expiryStatus === 'active' && cls !== 'active') return false;
                     if (expiryStatus === 'no-expiry' && account.lock?.isLocked && account.lock?.expiry) return false;
                 }
-
                 return true;
             });
-
             renderFilteredAccounts();
             updateFilterResults();
         }
 
-        /**
-         * Clear all filters
-         */
         function clearFilters() {
             document.getElementById('filterEmail').value = '';
             document.getElementById('filterLockStatus').value = '';
@@ -1276,69 +1240,92 @@
             document.getElementById('filterResults').style.display = 'none';
         }
 
-        /**
-         * Render filtered accounts in table
-         */
         function renderFilteredAccounts() {
             const tbody = document.getElementById('accountsTableBody');
-            const accountsToRender = currentFilters.email || currentFilters.lockStatus || currentFilters.accountStatus || currentFilters.expiryStatus ?
-                filteredAccounts : allAccounts;
+            const list = (currentFilters.email || currentFilters.lockStatus || currentFilters.accountStatus || currentFilters.expiryStatus)
+                ? filteredAccounts : allAccounts;
 
-            if (accountsToRender.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #64748b; padding: 2rem;">No accounts match the applied filters</td></tr>';
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-secondary); padding: 2rem;">No accounts match the applied filters</td></tr>';
                 return;
             }
 
-            tbody.innerHTML = accountsToRender.map(account => {
-                const lockStatus = account.lock?.isLocked ? 'Locked' : 'Unlocked';
-                const lockReason = account.lock?.reason || '-';
-                const expiryClass = getExpiryStatusClass(account.lock?.expiry);
-                const expiryText = getExpiryStatusText(account.lock?.expiry, account.lock?.isLocked);
+            tbody.innerHTML = list.map((account) => {
+                const isLocked = Boolean(account.lock?.isLocked);
+                const lockReason = account.lock?.reason || '';
+                const q = account.quotaConfig || {};
+                const quotaText = `${q.currentDayCount || 0}/${q.dailyLimit || '∞'} • ${q.currentMonthCount || 0}/${q.monthlyLimit || '∞'}`;
+                const health = tokenHealthMap[account.email];
+                const healthHtml = !health
+                    ? `<button type="button" class="mailpro-btn mailpro-btn-secondary mailpro-btn-xs" data-verify-email="${escapeHtml(account.email)}">Verify</button>`
+                    : health.status === 'checking'
+                    ? '<span class="mailpro-auth-badge">Checking...</span>'
+                    : health.status === 'healthy'
+                    ? `<span class="mailpro-auth-badge mailpro-auth-pass">${escapeHtml(health.label)}</span>`
+                    : `<span class="mailpro-auth-badge mailpro-auth-fail" title="${escapeHtml(health.error || '')}">${escapeHtml(health.label)}</span>`;
 
                 return `
-                    <tr onclick="selectAccountForDetails('${account.email}')" style="cursor: pointer;" class="mailpro-account-row ${account.lock?.isLocked ? 'mailpro-row-locked' : ''}">
-                        <td class="mailpro-email">${account.email}</td>
-                        <td>
-                            <span class="mailpro-status mailpro-status-${account.isPremium ? 'premium' : 'public'}">
-                                ${account.isPremium ? 'Premium' : 'Public'}
-                            </span>
+                    <tr data-row-email="${escapeHtml(account.email)}" style="cursor: pointer;" class="mailpro-account-row ${isLocked ? 'mailpro-row-locked' : ''}">
+                        <td><input type="checkbox" class="admin-account-checkbox" data-check-email="${escapeHtml(account.email)}" ${selectedAdminEmails.has(account.email) ? 'checked' : ''} aria-label="Select ${escapeHtml(account.email)}"></td>
+                        <td class="mailpro-email">
+                            <div>${escapeHtml(account.email)}</div>
+                            ${lockReason ? `<div style="font-size: var(--fs-xs); color: var(--text-tertiary);">Reason: ${escapeHtml(lockReason)}</div>` : ''}
                         </td>
                         <td>
-                            <span class="mailpro-status mailpro-status-${lockStatus === 'Locked' ? 'danger' : 'success'}">
-                                ${lockStatus}
-                            </span>
+                            <span class="mailpro-status mailpro-status-${account.isPremium ? 'premium' : 'public'}">${account.isPremium ? 'Premium' : 'Public'}</span>
+                            <span class="mailpro-status mailpro-status-${isLocked ? 'danger' : 'success'}">${isLocked ? 'Locked' : 'Unlocked'}</span>
                         </td>
-                        <td class="mailpro-lock-reason" title="${lockReason}">${lockReason}</td>
-                        <td class="mailpro-date">${formatDate(account.createdAt)}</td>
+                        <td style="font-family: var(--font-mono); font-size: var(--fs-xs);">${quotaText}</td>
+                        <td>${healthHtml}</td>
                         <td class="mailpro-date">${formatDate(account.lastAccessed)}</td>
                         <td>
                             <div class="mailpro-actions">
                                 ${account.isPremium
-                                    ? `<button class="mailpro-btn mailpro-btn-success mailpro-btn-sm" onclick="unlockAccount('${account.email}'); event.stopPropagation();" title="Unlock this account">Unlock</button>`
-                                    : `<button class="mailpro-btn mailpro-btn-danger mailpro-btn-sm" onclick="lockAccount('${account.email}'); event.stopPropagation();" title="Lock this account">Lock</button>`
+                                    ? `<button type="button" class="mailpro-btn mailpro-btn-success mailpro-btn-sm" data-unlock-email="${escapeHtml(account.email)}">Unlock</button>`
+                                    : `<button type="button" class="mailpro-btn mailpro-btn-danger mailpro-btn-sm" data-lock-email="${escapeHtml(account.email)}">Lock</button>`
                                 }
-                                <a href="/inbox.html?email=${encodeURIComponent(account.email)}" class="mailpro-btn mailpro-btn-primary mailpro-btn-sm" onclick="event.stopPropagation();" title="View account inbox">Inbox</a>
-                                <button class="mailpro-btn mailpro-btn-secondary mailpro-btn-sm" onclick="viewLockHistory('${account.email}'); event.stopPropagation();" title="View lock/unlock history">History</button>
+                                <a href="/inbox.html?email=${encodeURIComponent(account.email)}" class="mailpro-btn mailpro-btn-primary mailpro-btn-sm" onclick="event.stopPropagation();">Inbox</a>
+                                <button type="button" class="mailpro-btn mailpro-btn-secondary mailpro-btn-sm" data-history-email="${escapeHtml(account.email)}">History</button>
                             </div>
                         </td>
                     </tr>
                 `;
             }).join('');
+
+            tbody.querySelectorAll('[data-row-email]').forEach((row) => {
+                row.addEventListener('click', () => selectAccountForDetails(row.dataset.rowEmail));
+            });
+            tbody.querySelectorAll('.admin-account-checkbox').forEach((cb) => {
+                cb.addEventListener('click', (e) => e.stopPropagation());
+                cb.addEventListener('change', (e) => {
+                    const email = e.target.dataset.checkEmail;
+                    if (e.target.checked) selectedAdminEmails.add(email);
+                    else selectedAdminEmails.delete(email);
+                    updateBulkBar();
+                });
+            });
+            tbody.querySelectorAll('[data-lock-email]').forEach((btn) => {
+                btn.addEventListener('click', (e) => { e.stopPropagation(); openLockModal(btn.dataset.lockEmail); });
+            });
+            tbody.querySelectorAll('[data-unlock-email]').forEach((btn) => {
+                btn.addEventListener('click', (e) => { e.stopPropagation(); openUnlockModal(btn.dataset.unlockEmail); });
+            });
+            tbody.querySelectorAll('[data-history-email]').forEach((btn) => {
+                btn.addEventListener('click', (e) => { e.stopPropagation(); viewLockHistory(btn.dataset.historyEmail); });
+            });
+            tbody.querySelectorAll('[data-verify-email]').forEach((btn) => {
+                btn.addEventListener('click', (e) => { e.stopPropagation(); verifyTokenHealth(btn.dataset.verifyEmail); });
+            });
         }
 
-        /**
-         * Update filter results display
-         */
         function updateFilterResults() {
             const resultsDiv = document.getElementById('filterResults');
             const resultsText = document.getElementById('filterResultsText');
-
             const filters = [];
             if (currentFilters.email) filters.push(`Email: ${currentFilters.email}`);
             if (currentFilters.lockStatus) filters.push(`Lock: ${currentFilters.lockStatus}`);
             if (currentFilters.accountStatus) filters.push(`Status: ${currentFilters.accountStatus}`);
             if (currentFilters.expiryStatus) filters.push(`Expiry: ${currentFilters.expiryStatus}`);
-
             if (filters.length > 0) {
                 resultsText.textContent = `Showing ${filteredAccounts.length} of ${allAccounts.length} accounts • ${filters.join(' • ')}`;
                 resultsDiv.style.display = 'block';
@@ -1347,38 +1334,14 @@
             }
         }
 
-        /**
-         * Update monitoring statistics
-         */
-        function updateMonitoringStats() {
-            const lockedAccounts = allAccounts.filter(a => a.lock?.isLocked).length;
-            const expiringAccounts = allAccounts.filter(a => {
-                if (!a.lock?.isLocked || !a.lock?.expiry) return false;
-                const expiryClass = getExpiryStatusClass(a.lock.expiry);
-                return expiryClass === 'expired' || expiryClass === 'expiring';
-            }).length;
-
-            const totalActivity = allAccounts.reduce((sum, a) =>
-                sum + (a.sendingActivity?.length || 0) + (a.adminAuditLog?.length || 0), 0);
-
-            document.getElementById('lockedAccountsCount').textContent = lockedAccounts;
-            document.getElementById('expiringAccountsCount').textContent = expiringAccounts;
-            document.getElementById('totalActivityCount').textContent = totalActivity;
-        }
-
-        /**
-         * Set quota for an account
-         */
         async function setAccountQuota() {
             const email = document.getElementById('quotaEmail').value;
-            let dailyLimit = parseInt(document.getElementById('quotaDailyLimit').value);
-            let monthlyLimit = parseInt(document.getElementById('quotaMonthlyLimit').value);
-
+            let dailyLimit = parseInt(document.getElementById('quotaDailyLimit').value, 10);
+            let monthlyLimit = parseInt(document.getElementById('quotaMonthlyLimit').value, 10);
             if (!email) {
                 showQuotaMessage('Please select an account', 'error');
                 return;
             }
-
             if (isNaN(dailyLimit) || dailyLimit === 0) dailyLimit = null;
             if (isNaN(monthlyLimit) || monthlyLimit === 0) monthlyLimit = null;
 
@@ -1386,113 +1349,73 @@
                 const response = await fetch(`/admin/account/${encodeURIComponent(email)}/quota`, {
                     method: 'POST',
                     credentials: 'include',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        dailyLimit,
-                        monthlyLimit
-                    })
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dailyLimit, monthlyLimit })
                 });
-
                 const result = await response.json();
-
-                if (response.ok) {
-                    showQuotaMessage(`Quota updated successfully for ${email}`, 'success');
-                    setTimeout(() => {
-                        loadAccounts();
-                        resetQuotaForm();
-                    }, 1500);
-                } else {
-                    showQuotaMessage(result.error || 'Failed to set quota', 'error');
-                }
-
+                if (!response.ok) throw new Error(result.error || 'Failed to set quota');
+                showQuotaMessage(`Quota updated successfully for ${email}`, 'success');
+                setTimeout(() => { loadAccounts(); resetQuotaForm(); }, 800);
             } catch (error) {
-                console.error('Error setting quota:', error);
                 showQuotaMessage('Error: ' + error.message, 'error');
             }
         }
 
-        /**
-         * Show quota message
-         */
         function showQuotaMessage(text, type = 'success') {
             const messageDiv = document.getElementById('quotaMessage');
             messageDiv.className = `mailpro-message mailpro-message-${type}`;
             messageDiv.textContent = text;
             messageDiv.style.display = 'block';
-
-            if (type === 'success') {
-                setTimeout(() => {
-                    messageDiv.style.display = 'none';
-                }, 5000);
-            }
+            if (type === 'success') setTimeout(() => { messageDiv.style.display = 'none'; }, 5000);
         }
 
-        /**
-         * Reset quota form
-         */
         function resetQuotaForm() {
             document.getElementById('quotaDailyLimit').value = '';
             document.getElementById('quotaMonthlyLimit').value = '';
             document.getElementById('quotaMessage').style.display = 'none';
         }
 
-        /**
-         * Populate quota email dropdown
-         */
-        function populateQuotaDropdown(accounts) {
-            const dropdown = document.getElementById('quotaEmail');
-            dropdown.innerHTML = '<option value="">-- Select an account --</option>' +
-                accounts.map(acc => `<option value="${acc.email}">${acc.email}</option>`).join('');
-        }
+        document.addEventListener('DOMContentLoaded', () => {
+            checkExistingSession();
 
-        /**
-         * Load admin dashboard analytics
-         */
-        async function loadDashboardAnalytics() {
-            try {
-                const response = await fetch('/admin/dashboard/analytics', {
-                    credentials: 'include'
-                });
+            document.getElementById('adminPassword').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') adminLogin();
+            });
 
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
+            document.getElementById('adminLogoutBtn').addEventListener('click', async () => {
+                await fetch('/logout');
+                window.location.href = '/';
+            });
+
+            document.getElementById('adminSelectAll').addEventListener('change', function() {
+                const list = (currentFilters.email || currentFilters.lockStatus || currentFilters.accountStatus || currentFilters.expiryStatus)
+                    ? filteredAccounts : allAccounts;
+                if (this.checked) list.forEach((a) => selectedAdminEmails.add(a.email));
+                else selectedAdminEmails.clear();
+                updateBulkBar();
+                renderFilteredAccounts();
+            });
+
+            document.getElementById('adminModalClose').addEventListener('click', closeAdminModal);
+            document.getElementById('adminModalOverlay').addEventListener('click', (e) => {
+                if (e.target === document.getElementById('adminModalOverlay')) closeAdminModal();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && document.getElementById('adminModalOverlay').style.display === 'flex') {
+                    closeAdminModal();
                 }
+            });
 
-                const data = await response.json();
-                console.log('Dashboard analytics loaded:', data);
-                // Store for potential UI updates
-                window.dashboardAnalytics = data;
-
-            } catch (error) {
-                console.error('Error loading dashboard analytics:', error);
+            if (window.MailProCommands) {
+                window.MailProCommands.register([
+                    { id: 'admin-refresh', label: 'Refresh Admin Accounts', category: 'Admin', icon: 'refresh', run: () => loadAccounts() },
+                    { id: 'admin-expiry', label: 'Run Expired Lock Auto-Unlock', category: 'Admin', icon: 'unlock', run: () => runExpiryCheck() },
+                    { id: 'admin-audit', label: 'Load Admin Audit Log', category: 'Admin', icon: 'activity', run: () => loadAuditLog() }
+                ]);
             }
-        }
+        });
 
-        // Wrap original loadAccounts to also populate quota dropdown
-        const _originalLoadAccounts = loadAccounts.bind(this);
-        loadAccounts = async function() {
-            await _originalLoadAccounts();
-            populateQuotaDropdown(allAccounts);
-            loadDashboardAnalytics();
-        };
-
-        // Auto-refresh every 30 seconds
-        setInterval(() => {
-            if (isLoggedIn) {
-                loadAccounts();
-            }
-        }, 30000);
-
-        // Auto-refresh analytics every 60 seconds
-        setInterval(() => {
-            if (isLoggedIn) {
-                loadDashboardAnalytics();
-            }
-        }, 60000);
+        setInterval(() => { if (isLoggedIn) loadAccounts(); }, 30000);
     </script>
-
-    <script src="global.js" defer></script>
 </body>
 </html>

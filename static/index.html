@@ -64,61 +64,81 @@
             <a href="/credits.html" class="mailpro-nav-link" title="Credits and Contributors">Credits</a>
         </nav>
         <div class="mailpro-header-right">
-            <button id="themeToggle" class="mailpro-btn-theme-toggle" aria-label="Toggle dark/light theme" title="Toggle theme">🌙</button>
+            <button id="themeToggle" class="mailpro-btn-theme-toggle" aria-label="Toggle dark/light theme" title="Toggle theme"><span data-icon="moon"></span></button>
         </div>
     </header>
-    <div class="container">
+    <main id="main" class="container" tabindex="-1">
         <div class="mailpro-header">
             <img src="/mailpro-nafij.svg" alt="MailPro Nafij - Secure Gmail Account Access Platform" class="mailpro-hero-image" width="120" height="120" style="display: block; margin: 0 auto 1rem auto;">
             <h1 id="mailpro-title">MailPro Nafij</h1>
-            <p class="mailpro-tagline">Secure temporary access to Gmail accounts</p>
+            <p class="mailpro-tagline">Secure temporary access to Gmail accounts with smart OTP extraction &amp; +Alias control</p>
         </div>
 
         <div class="mailpro-card mailpro-cta-card mailpro-hero-section" id="mailpro-cta-section">
             <h2 class="mailpro-section-title">Welcome to MailPro Nafij</h2>
-            <p class="mailpro-description">Secure, temporary access to Gmail accounts with OAuth2 authentication, multi-account support, and powerful admin controls.</p>
+            <p class="mailpro-description">Secure, temporary access to Gmail accounts with OAuth2 authentication, multi-account support, instant OTP/verification link detection, and powerful admin controls.</p>
 
             <div class="mailpro-button-group mailpro-button-group-large">
                 <a href="/auth/google" class="mailpro-btn mailpro-btn-primary mailpro-btn-lg" aria-label="Connect your Gmail account to MailPro Nafij">
-                    Connect Gmail Account
+                    <span data-icon="plus"></span> Connect Gmail Account
                 </a>
                 <a href="/inbox.html" class="mailpro-btn mailpro-btn-secondary mailpro-btn-lg" aria-label="View available public Gmail accounts in MailPro Nafij">
-                    View Available Accounts
+                    <span data-icon="inbox"></span> Open Smart Inbox
                 </a>
                 <a href="/admin" class="mailpro-btn mailpro-btn-secondary mailpro-btn-lg" aria-label="Access the Admin Panel">
-                    Go to Admin Panel
+                    <span data-icon="admin"></span> Admin Command Center
                 </a>
                 <a href="#mailpro-features-section" class="mailpro-btn mailpro-btn-outline mailpro-btn-lg" aria-label="Learn more about MailPro Nafij features">
-                    Learn More
+                    Explore Features
                 </a>
+            </div>
+
+            <!-- Live Service Pulse -->
+            <div class="mailpro-pulse-grid" aria-label="Live service statistics">
+                <div class="mailpro-pulse-card">
+                    <div class="mailpro-pulse-value" id="pulsePublicAccounts">-</div>
+                    <div class="mailpro-pulse-label">Public Inboxes Ready</div>
+                </div>
+                <div class="mailpro-pulse-card">
+                    <div class="mailpro-pulse-value" id="pulseTotalAccounts">-</div>
+                    <div class="mailpro-pulse-label">Connected Accounts</div>
+                </div>
+                <div class="mailpro-pulse-card">
+                    <div class="mailpro-pulse-value" id="pulseEmails24h">-</div>
+                    <div class="mailpro-pulse-label">Emails Processed (24h)</div>
+                </div>
+                <div class="mailpro-pulse-card">
+                    <div class="mailpro-pulse-value" id="pulseSecurityMode">OAuth2</div>
+                    <div class="mailpro-pulse-label">Zero Password Storage</div>
+                </div>
             </div>
         </div>
 
         <section class="mailpro-features" id="mailpro-features-section" aria-label="MailPro Nafij key features">
-            <h2 class="mailpro-section-title mailpro-features-heading">Key Features</h2>
-            <div class="mailpro-feature-card" id="mailpro-feature-security">
-                <h3 class="mailpro-feature-title">🔐 Secure OAuth2 Authentication</h3>
-                <p class="mailpro-feature-description">Connect safely using Google's official OAuth2 authentication. Your Gmail password is never stored or exposed.</p>
+            <h2 class="mailpro-section-title mailpro-features-heading">Key &amp; Unique Features</h2>
+            <div class="mailpro-feature-card" id="mailpro-feature-threads">
+                <h3 class="mailpro-feature-title"><span data-icon="mail"></span> Conversation Threads &amp; Drafts</h3>
+                <p class="mailpro-feature-description">Read full Gmail threads in a 3-pane workspace, sync custom Gmail Labels and Drafts, snooze emails, and unsubscribe in one click.</p>
             </div>
-            <div class="mailpro-feature-card" id="mailpro-feature-multiaccounts">
-                <h3 class="mailpro-feature-title">👥 Multi-Account Support</h3>
-                <p class="mailpro-feature-description">Switch between multiple connected accounts easily and manage them all from one unified dashboard.</p>
+            <div class="mailpro-feature-card" id="mailpro-feature-html-send">
+                <h3 class="mailpro-feature-title"><span data-icon="code"></span> Full HTML Email Studio</h3>
+                <p class="mailpro-feature-description">Compose with Rich WYSIWYG or full raw HTML (&lt;style&gt;, tables, .html import), Desktop/Mobile live preview, 102KB clipping meter, attachments, and 5s Undo Send.</p>
+            </div>
+            <div class="mailpro-feature-card" id="mailpro-feature-otp">
+                <h3 class="mailpro-feature-title"><span data-icon="key"></span> Smart OTP &amp; Link Extractor</h3>
+                <p class="mailpro-feature-description">Automatically detects 4–8 digit verification codes and confirmation links, giving you one-click Copy OTP pills right inside your inbox.</p>
+            </div>
+            <div class="mailpro-feature-card" id="mailpro-feature-alias">
+                <h3 class="mailpro-feature-title"><span data-icon="sparkles"></span> Gmail +Alias Generator</h3>
+                <p class="mailpro-feature-description">Generate unlimited disposable +tag aliases (e.g. name+app@gmail.com) with instant clipboard copy and one-click inbox filtering.</p>
+            </div>
+            <div class="mailpro-feature-card" id="mailpro-feature-shield">
+                <h3 class="mailpro-feature-title"><span data-icon="shield"></span> Email Trust Shield</h3>
+                <p class="mailpro-feature-description">Inspect SPF, DKIM, and DMARC verification, spot Reply-To spoofing mismatches, and block remote tracking pixels by default.</p>
             </div>
             <div class="mailpro-feature-card" id="mailpro-feature-realtime">
-                <h3 class="mailpro-feature-title">⚡ Real-time Auto-Refresh</h3>
-                <p class="mailpro-feature-description">Auto-refresh your inbox every 30 seconds to get the latest emails without manual refreshing.</p>
-            </div>
-            <div class="mailpro-feature-card" id="mailpro-feature-admin">
-                <h3 class="mailpro-feature-title">⚙️ Admin Controls</h3>
-                <p class="mailpro-feature-description">Comprehensive admin panel for managing accounts, monitoring usage, and controlling access permissions.</p>
-            </div>
-            <div class="mailpro-feature-card" id="mailpro-feature-email">
-                <h3 class="mailpro-feature-title">✉️ Email Sending</h3>
-                <p class="mailpro-feature-description">Send emails directly from connected accounts with full composition and formatting support.</p>
-            </div>
-            <div class="mailpro-feature-card" id="mailpro-feature-settings">
-                <h3 class="mailpro-feature-title">⚙️ Advanced Settings</h3>
-                <p class="mailpro-feature-description">Customize your experience with personalized settings, preferences, and notification controls.</p>
+                <h3 class="mailpro-feature-title"><span data-icon="zap"></span> Live Watch &amp; Schedule Send</h3>
+                <p class="mailpro-feature-description">Toggle 10-second Fast Watch mode with arrival alerts, schedule emails for later delivery, and jump anywhere with Ctrl+K.</p>
             </div>
         </section>
 
@@ -159,14 +179,23 @@
                 </p>
             </div>
         </footer>
-    </div>
+    </main>
     <script src="global.js" defer></script>
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', async function() {
             const yearElement = document.getElementById('mailpro-year');
             if (yearElement) {
                 yearElement.textContent = new Date().getFullYear();
             }
+            try {
+                const res = await fetch('/api/stats');
+                if (res.ok) {
+                    const stats = await res.json();
+                    document.getElementById('pulsePublicAccounts').textContent = stats.publicAccounts ?? 0;
+                    document.getElementById('pulseTotalAccounts').textContent = stats.totalAccounts ?? 0;
+                    document.getElementById('pulseEmails24h').textContent = stats.emailsLast24h ?? 0;
+                }
+            } catch (_) {}
         });
     </script>
 </body>

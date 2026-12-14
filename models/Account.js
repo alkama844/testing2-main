@@ -85,8 +85,24 @@ const accountSchema = new mongoose.Schema({
         default: Date.now
       },
       recipientEmail: String,
+      ccEmail: {
+        type: String,
+        default: null
+      },
+      bccEmail: {
+        type: String,
+        default: null
+      },
       recipientName: String,
       subject: String,
+      totalRecipients: {
+        type: Number,
+        default: 1
+      },
+      isHtml: {
+        type: Boolean,
+        default: false
+      },
       status: {
         type: String,
         enum: ['success', 'failed'],
@@ -95,6 +111,14 @@ const accountSchema = new mongoose.Schema({
       errorMessage: String
     }
   ],
+  note: {
+    type: String,
+    default: null
+  },
+  tags: [{
+    type: String,
+    trim: true
+  }],
   quotaConfig: {
     type: {
       dailyLimit: {
@@ -135,11 +159,14 @@ const accountSchema = new mongoose.Schema({
         enum: [
           'account_locked',
           'account_unlocked',
+          'lock_expired',
           'quota_set',
           'quota_updated',
+          'quota_reset',
           'password_changed',
           'premium_status_changed',
           'bulk_operation',
+          'token_verified',
           'login_attempt',
           'email_sent',
           'settings_updated'
@@ -168,6 +195,74 @@ const accountSchema = new mongoose.Schema({
         default: 'success'
       }
     }
+  ],
+  signature: {
+    type: {
+      enabled: {
+        type: Boolean,
+        default: false
+      },
+      html: {
+        type: String,
+        default: ''
+      }
+    },
+    default: () => ({ enabled: false, html: '' })
+  },
+  preferences: {
+    type: {
+      undoSendSeconds: {
+        type: Number,
+        default: 5,
+        min: 0,
+        max: 30
+      },
+      splitPane: {
+        type: Boolean,
+        default: true
+      }
+    },
+    default: () => ({ undoSendSeconds: 5, splitPane: true })
+  },
+  scheduledEmails: [
+    {
+      to: [String],
+      cc: [String],
+      bcc: [String],
+      replyTo: { type: String, default: null },
+      priority: { type: String, enum: ['low', 'normal', 'high'], default: 'normal' },
+      subject: { type: String, required: true },
+      body: { type: String, required: true },
+      textFallback: { type: String, default: null },
+      isHtml: { type: Boolean, default: false },
+      threadId: { type: String, default: null },
+      inReplyTo: { type: String, default: null },
+      references: { type: String, default: null },
+      sendAt: { type: Date, required: true },
+      createdAt: { type: Date, default: Date.now },
+      status: {
+        type: String,
+        enum: ['pending', 'sent', 'cancelled', 'failed'],
+        default: 'pending'
+      },
+      error: { type: String, default: null }
+    }
+  ],
+  snoozedEmails: [
+    {
+      messageId: { type: String, required: true },
+      threadId: { type: String, default: null },
+      subject: { type: String, default: '' },
+      from: { type: String, default: '' },
+      snippet: { type: String, default: '' },
+      wakeAt: { type: Date, required: true },
+      createdAt: { type: Date, default: Date.now },
+      status: {
+        type: String,
+        enum: ['snoozed', 'woken'],
+        default: 'snoozed'
+      }
+    }
   ]
 }, {
   timestamps: true
@@ -183,5 +278,7 @@ accountSchema.index({ 'adminAuditLog.timestamp': -1 });
 accountSchema.index({ 'adminAuditLog.action': 1 });
 accountSchema.index({ 'adminAuditLog.admin': 1 });
 accountSchema.index({ 'quotaConfig.dailyLimit': 1 });
+accountSchema.index({ 'scheduledEmails.status': 1, 'scheduledEmails.sendAt': 1 });
+accountSchema.index({ 'snoozedEmails.status': 1, 'snoozedEmails.wakeAt': 1 });
 module.exports = mongoose.model('Account', accountSchema);
 
